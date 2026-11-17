@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -37,9 +38,19 @@ public final class ModNames {
             if (plugin) {
                 return Component.translatable("battlecorrection.trace.who.plugin_named", display);
             }
+            // 自己的 jar 名没有中文前缀，mods.toml 里又是英文名
+            if ("battlecorrection".equals(id)) {
+                return Component.translatable("battlecorrection.trace.who.self");
+            }
+            // 英文名的模组（jar 名没带中文前缀）可以在语言文件里补译名，没有就照原样
+            if (display.chars().noneMatch(ch -> Character.UnicodeScript.of(ch) == Character.UnicodeScript.HAN)) {
+                return Component.translatableWithFallback("battlecorrection.trace.modname." + id, display);
+            }
             return Component.literal(display);
         }
     }
+
+    private static final Set<String> GENERIC_TAGS = Set.of("前置", "前置库", "前置模组", "依赖", "依赖库", "库", "核心", "附属", "优化", "客户端", "服务端", "lib", "Lib", "API");
 
     public static final Owner VANILLA_OWNER = new Owner(VANILLA, "Minecraft", true, false);
     private static final Owner UNKNOWN_OWNER = new Owner("?", "?", false, false);
@@ -102,8 +113,10 @@ public final class ModNames {
                 String file = info.getFile().getFileName();
                 if (file.startsWith("[") || file.startsWith("【")) {
                     int end = file.indexOf(file.charAt(0) == '[' ? ']' : '】');
-                    if (end > 1) {
-                        return file.substring(1, end).trim();
+                    String tag = end > 1 ? file.substring(1, end).trim() : "";
+                    // 整合包也拿方括号标分类（[前置]），这种不是名字
+                    if (!tag.isEmpty() && !GENERIC_TAGS.contains(tag)) {
+                        return tag;
                     }
                 }
             } catch (Throwable ignored) {

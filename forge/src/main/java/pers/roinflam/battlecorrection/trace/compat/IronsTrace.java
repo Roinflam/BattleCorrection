@@ -164,7 +164,7 @@ public final class IronsTrace {
             v = power.value();
             if (!TraceMath.close(v, p.base)) {
                 // 有的法术在威力之外再加减（武器攻击力、目标血量比例……），法术内部算的，只能报合计
-                steps.add(ModTraces.row(TraceStep.Kind.ATTACKER, TracePhase.SPELL, name, TraceMath.change(v, p.base),
+                steps.add(ModTraces.row(TraceStep.Kind.ATTACKER, TracePhase.SPELL, ModTraces.tr("spell.formula_who", name), TraceMath.change(v, p.base),
                         v, p.base, List.of(ModTraces.tr("spell.formula_hover")), NS));
                 v = p.base;
             }

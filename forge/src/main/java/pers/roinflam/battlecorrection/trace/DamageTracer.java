@@ -458,7 +458,7 @@ public final class DamageTracer {
         r.attackerId = attacker != null ? attacker.getUUID() : null;
         r.victimId = victim.getUUID();
         r.attacker = attacker != null ? attacker.getDisplayName().copy() : Component.translatable("battlecorrection.trace.no_attacker");
-        r.direct = direct != null && direct != attacker ? direct.getDisplayName().copy() : Component.empty();
+        r.direct = direct != null && direct != attacker ? TraceSources.entityName(direct) : Component.empty();
         r.victim = victim.getDisplayName().copy();
         r.damageType = src.typeHolder().unwrapKey().map(k -> k.location().toString()).orElse(src.getMsgId());
         if (attacker instanceof LivingEntity living && direct == attacker && !living.getMainHandItem().isEmpty()) {
@@ -1520,6 +1520,11 @@ public final class DamageTracer {
      * 拿走刚算完的暴击（CriticalHitEvent）结果，没有为 null。别的模组自己调 ForgeHooks.getCriticalHit 时用
      */
     @Nullable
+    public static boolean isCritModifierStep(@Nonnull TraceStep s) {
+        return s.what().getContents() instanceof TranslatableContents tc
+                && tc.getKey().equals("battlecorrection.trace.step.crit_modifier");
+    }
+
     public static Crit takeCrit() {
         Ctx ctx = CTX.get();
         List<TraceStep> changes = ctx.crit;

@@ -93,6 +93,10 @@ public final class SlashBladeTrace {
         v = scaleSteps(attacker, action, comboRatio, v, steps);
         if (crit != null) {
             for (TraceStep s : crit.changes()) {
+                // 没暴击时改倍率不起作用，和原版那条路一样不列
+                if (crit.step() == null && DamageTracer.isCritModifierStep(s)) {
+                    continue;
+                }
                 steps.add(new TraceStep(s.kind(), s.who(), s.what(), v, v, s.hover(), s.phase(), s.tag(), 0, s.mod()));
             }
             if (crit.step() != null) {

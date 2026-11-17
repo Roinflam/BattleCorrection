@@ -129,8 +129,8 @@ public final class DamageTraceHud implements IGuiOverlay {
         if (indent > 0) {
             g.drawString(font, "↳", x, y + 1, EditorTheme.TEXT_DIM, false);
         }
-        String value = applied ? TraceMath.fmt(r.entry) + " → " + TraceMath.fmt(DamageTraceScreen.dealt(r))
-                : TraceMath.fmt(r.entry) + " → 0";
+        String start = TraceMath.fmt(DamageTraceScreen.summarize(r).dealt());
+        String value = applied ? start + " → " + TraceMath.fmt(DamageTraceScreen.dealt(r)) : start + " → 0";
         int valueColor = applied ? (out ? DamageTraceScreen.COLOR_UP : EditorTheme.DANGER) : EditorTheme.TEXT_DIM;
         int vw = font.width(value);
         int warnW = r.reconciled ? 0 : font.width("⚠") + 3;
@@ -165,7 +165,8 @@ public final class DamageTraceHud implements IGuiOverlay {
     @Nullable
     static TraceStep biggest(@Nonnull TraceRecord r) {
         TraceStep best = null;
-        for (TraceStep s : r.steps) {
+        // 从「打出」之后算起，和详情界面的结论带一致（枪的穿甲、法术抗性这类在进入受伤处理前就算掉了）
+        for (TraceStep s : r.steps.subList(DamageTraceScreen.afterAttack(r), r.steps.size())) {
             // 攻击方那几步（攻击力、蓄力、附魔）已经算在初始值里，面板只关心之后谁改了数
             if (s.kind() == TraceStep.Kind.INFO || s.kind() == TraceStep.Kind.ATTACKER) {
                 continue;
