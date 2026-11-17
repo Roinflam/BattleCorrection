@@ -28,6 +28,7 @@ public class ModCommands {
     public static void onRegisterCommands(@Nonnull RegisterCommandsEvent evt) {
         ItemEditorCommand.register(evt.getDispatcher());
         LogUtil.info("已注册 /battlecorrection edit 命令");
+        DamageTraceCommand.register(evt.getDispatcher());
 
         if (ModList.get().isLoaded("curios")) {
             CurioMarkCommand.register(evt.getDispatcher());

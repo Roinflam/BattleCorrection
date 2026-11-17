@@ -1,0 +1,1527 @@
+package pers.roinflam.battlecorrection.trace;
+
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.util.Mth;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.tags.EntityTypeTags;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.damagesource.CombatRules;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.item.enchantment.SweepingEdgeEnchantment;
+import net.minecraftforge.eventbus.api.Event;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
+import net.minecraftforge.event.entity.living.LivingDamageEvent;
+import net.minecraftforge.event.entity.living.LivingEvent;
+import net.minecraftforge.event.entity.living.LivingHurtEvent;
+import net.minecraftforge.event.entity.living.ShieldBlockEvent;
+import net.minecraftforge.event.entity.player.CriticalHitEvent;
+import net.minecraftforge.server.ServerLifecycleHooks;
+import pers.roinflam.battlecorrection.mixin.trace.LivingEntityTraceAccessor;
+import pers.roinflam.battlecorrection.network.ModNetwork;
+import pers.roinflam.battlecorrection.network.packet.DamageTraceS2CPacket;
+import pers.roinflam.battlecorrection.trace.MixinSuspects.Spot;
+
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+/**
+ * 伤害追踪：mixin 探针调进来的入口都在这里。
+ * <p>
+ * 每个探针第一行先看 {@link #active}，没人开追踪时什么都不做。开着时只记和被追踪玩家有关的 hurt
+ * （他打出的、他的弹射物打出的、他受到的）。
+ * <p>
+ * 记法：每次 hurt 一个栈帧，帧里带一个「当前值」。原版的每一步在探针那一刻按实体当时的状态复算，
+ * 写成一行；事件里的 setAmount 由事件类上的 mixin 报上来，带调用者；到下一个能读到真实数值的检查点时，
+ * 当前值和真实值对不上，差额就记成「未能归因」并附嫌疑名单。最后用实际掉血对账。
+ */
+public final class DamageTracer {
+
+    /**
+     * 有没有人开着追踪。所有探针先看它
+     */
+    public static volatile boolean active;
+
+    public static final boolean HYBRID = classExists("org.bukkit.Bukkit");
+
+    /**
+     * 被追踪的玩家 → 看他流水的人 → 到期的游戏刻
+     */
+    private static final Map<UUID, Map<UUID, Long>> WATCHERS = new HashMap<>();
+
+    private static int nextId = 1;
+
+    /**
+     * 每条流水收尾时回调一次（测试台和以后导出日志用）
+     */
+    @Nullable
+    public static volatile Consumer<TraceRecord> sink;
+
+    private static final ThreadLocal<Ctx> CTX = ThreadLocal.withInitial(Ctx::new);
+
+    private enum Stage {
+        ATTACK, SHIELD, HURT, DAMAGE
+    }
+
+    /**
+     * 受伤管线上能读到真实数值的检查点，按执行顺序排。每个点带「从上一个点到这里跑过哪几段代码」，
+     * 差额就只对着这几段找注入者。中间有点没走到（被别的模组提前返回）时，跳过的那几段一起算。
+     */
+    private enum Point {
+        ENTRY(T.NORMAL, "hurt_entry", Spot.ATTACK, Spot.MOB_ATTACK, Spot.HURT),
+        PLAYER_HURT(T.NORMAL, "hurt_entry", Spot.HURT),
+        LIVING_HURT(T.NORMAL, "difficulty", Spot.HURT),
+        ACTUALLY(T.NORMAL, "actually_hurt", Spot.HURT),
+        HURT_EVENT(T.NORMAL, "hurt_event", Spot.ACTUALLY_HURT, Spot.HURT_EVENT),
+        HURT_EVENT_END(T.EARLY, "hurt_event_residual", Spot.HURT_EVENT),
+        HURT_EVENT_LATE(T.LATE, "hurt_event_residual", Spot.HURT_EVENT),
+        ARMOR_IN(T.NORMAL, "armor_in", Spot.ACTUALLY_HURT),
+        ARMOR_OUT(T.EARLY, "armor", Spot.ARMOR),
+        ARMOR_LATE(T.LATE, "armor", Spot.ARMOR),
+        MAGIC_IN(T.NORMAL, "magic_in", Spot.ACTUALLY_HURT),
+        MAGIC_OUT(T.EARLY, "magic", Spot.MAGIC),
+        MAGIC_LATE(T.LATE, "magic", Spot.MAGIC),
+        DAMAGE_EVENT(T.NORMAL, "damage_event", Spot.ACTUALLY_HURT, Spot.DAMAGE_EVENT),
+        DAMAGE_EVENT_END(T.EARLY, "damage_event_residual", Spot.DAMAGE_EVENT),
+        DAMAGE_EVENT_LATE(T.LATE, "damage_event_residual", Spot.DAMAGE_EVENT);
+
+        final T type;
+        final String stage;
+        final Spot[] gap;
+
+        Point(T type, String stage, Spot... gap) {
+            this.type = type;
+            this.stage = stage;
+            this.gap = gap;
+        }
+    }
+
+    /**
+     * 检查点的种类。EARLY 是我们 priority 100 的 RETURN 探针（方法体刚算完，别人的 RETURN 注入还没跑），
+     * LATE 是 priority 5000 的（别人的 RETURN 注入都跑完了）。看到差额的位置不同，可能改它的注入方式就不同
+     */
+    private enum T {
+        NORMAL, EARLY, LATE
+    }
+
+    private record CancelMark(Stage stage, boolean cancel, CallerInfo.Caller caller) {
+    }
+
+    /**
+     * 结算期间每一次写血：写之前的血量、要写的值、谁调的（null 是原版 actuallyHurt 那一处，handler 为真是 mixin 包过的那一处）
+     */
+    private record HealthSet(float before, float value, @Nullable ModNames.Owner owner, boolean handler) {
+    }
+
+    private static final class Frame {
+        final LivingEntity victim;
+        DamageSource source;
+        /**
+         * 最外层 hurt 是哪一层（0 LivingEntity、1 Player、2 ServerPlayer），子类 hurt 调 super 时一层层往里走
+         */
+        final int outer;
+        int layer;
+        final float health0;
+        @Nullable
+        TraceRecord rec;
+        boolean livingSeen;
+        float cur;
+        float entryAmount;
+        int invulTime;
+        float lastHurt;
+        boolean reachedActually;
+        boolean finishedActually;
+        float healthAtActually;
+        float absorbAtActually;
+        float absorbSnap = Float.NaN;
+        boolean hardhatDone;
+        boolean resistanceDone;
+        boolean armorDone;
+        boolean magicDone;
+        boolean armorLateDone;
+        boolean magicLateDone;
+        boolean absorptionDone;
+        boolean inBukkit;
+        boolean attackCanceled;
+        float blockedIgnored;
+        Point lastPoint = Point.ENTRY;
+        float childLoss;
+        final List<CancelMark> cancels = new ArrayList<>();
+        final List<TraceStep> shieldChanges = new ArrayList<>();
+        final Set<String> plugins = new LinkedHashSet<>();
+        final List<HealthSet> healthSets = new ArrayList<>();
+
+        Frame(LivingEntity victim, DamageSource source, int layer) {
+            this.victim = victim;
+            this.source = source;
+            this.outer = layer;
+            this.layer = layer;
+            this.health0 = victim.getHealth();
+        }
+    }
+
+    private record Upstream(Entity target, float amount, List<TraceStep> steps) {
+    }
+
+    private static final class Ctx {
+        final ArrayDeque<Frame> stack = new ArrayDeque<>();
+        @Nullable
+        Upstream upstream;
+        final List<TraceStep> critChanges = new ArrayList<>();
+        @Nullable
+        List<TraceStep> crit;
+        @Nullable
+        TraceStep critStep;
+        float critMod = 1F;
+        boolean critTracked;
+        float lastMainHit;
+        @Nullable
+        Entity attackTarget;
+    }
+
+    private DamageTracer() {
+    }
+
+    // ---------------------------------------------------------------- 追踪开关
+
+    public static synchronized void watch(@Nonnull UUID subject, @Nonnull UUID viewer, long untilTick) {
+        if (!active) {
+            CTX.get().stack.clear();
+        }
+        WATCHERS.computeIfAbsent(subject, k -> new HashMap<>()).put(viewer, untilTick);
+        active = true;
+    }
+
+    public static synchronized void unwatch(@Nonnull UUID subject, @Nonnull UUID viewer) {
+        Map<UUID, Long> viewers = WATCHERS.get(subject);
+        if (viewers != null) {
+            viewers.remove(viewer);
+            if (viewers.isEmpty()) {
+                WATCHERS.remove(subject);
+            }
+        }
+        setActive(!WATCHERS.isEmpty());
+    }
+
+    /**
+     * 关掉追踪时把这条线程上残留的帧和实体引用清掉，免得一直挂着旧实体
+     */
+    private static void setActive(boolean on) {
+        active = on;
+        if (!on) {
+            CTX.remove();
+        }
+    }
+
+    /**
+     * viewer 正在看的所有人（含自己）
+     */
+    @Nonnull
+    public static synchronized Map<UUID, Long> watchedBy(@Nonnull UUID viewer) {
+        Map<UUID, Long> out = new HashMap<>();
+        for (Map.Entry<UUID, Map<UUID, Long>> e : WATCHERS.entrySet()) {
+            Long until = e.getValue().get(viewer);
+            if (until != null) {
+                out.put(e.getKey(), until);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 每秒调一次：过期的关掉，返回 (被追踪者, 查看者) 列表给调用方发提示
+     */
+    @Nonnull
+    public static synchronized List<UUID[]> expire(long now, @Nonnull Set<UUID> online) {
+        List<UUID[]> expired = new ArrayList<>();
+        Iterator<Map.Entry<UUID, Map<UUID, Long>>> it = WATCHERS.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<UUID, Map<UUID, Long>> e = it.next();
+            Iterator<Map.Entry<UUID, Long>> vit = e.getValue().entrySet().iterator();
+            while (vit.hasNext()) {
+                Map.Entry<UUID, Long> v = vit.next();
+                boolean gone = !online.contains(v.getKey()) || !online.contains(e.getKey());
+                if (gone || v.getValue() <= now) {
+                    if (!gone) {
+                        expired.add(new UUID[]{e.getKey(), v.getKey()});
+                    }
+                    vit.remove();
+                }
+            }
+            if (e.getValue().isEmpty()) {
+                it.remove();
+            }
+        }
+        setActive(!WATCHERS.isEmpty());
+        return expired;
+    }
+
+    public static synchronized void clearAll() {
+        WATCHERS.clear();
+        setActive(false);
+    }
+
+    private static synchronized boolean isSubject(@Nullable Entity e) {
+        return e != null && WATCHERS.containsKey(e.getUUID());
+    }
+
+    private static boolean isTracked(@Nonnull LivingEntity victim, @Nonnull DamageSource src) {
+        return isSubject(victim) || isSubject(src.getEntity()) || isSubject(src.getDirectEntity());
+    }
+
+    // ---------------------------------------------------------------- hurt 入口 / 出口
+
+    public static void hurtHead(@Nonnull LivingEntity victim, @Nonnull DamageSource src, float amount, int layer) {
+        if (victim.level().isClientSide) {
+            return;
+        }
+        Ctx ctx = CTX.get();
+        Frame top = ctx.stack.peek();
+        // ServerPlayer.hurt → super Player.hurt → super LivingEntity.hurt 是同一次伤害；
+        // 来源可能在外层开头被换掉（Goetic、Enigmatic Addons），所以不比来源
+        if (top != null && layer < top.layer && top.victim == victim && !top.reachedActually) {
+            int from = top.layer;
+            top.layer = layer;
+            if (top.rec != null) {
+                if (top.source != src) {
+                    sourceSwapped(top, src, from);
+                }
+                if (layer == 0) {
+                    top.livingSeen = true;
+                    difficulty(top, amount);
+                } else {
+                    checkpoint(top, amount, Point.PLAYER_HURT);
+                }
+            }
+            return;
+        }
+        Frame f = new Frame(victim, src, layer);
+        ctx.stack.push(f);
+        Upstream up = ctx.upstream;
+        ctx.upstream = null;
+        if (!isTracked(victim, src)) {
+            return;
+        }
+        begin(ctx, f, amount, up != null && (up.target == victim || up.target == null) ? up : null);
+    }
+
+    public static void hurtReturn(@Nonnull LivingEntity victim, boolean result, int layer) {
+        if (victim.level().isClientSide) {
+            return;
+        }
+        Ctx ctx = CTX.get();
+        Frame top = ctx.stack.peek();
+        if (top == null || (top.victim == victim && layer < top.outer)) {
+            return;
+        }
+        // 正常情况下栈顶就是自己；中间有被别的模组提前返回、没走到 RETURN 的帧就一起弹掉
+        while (!ctx.stack.isEmpty()) {
+            Frame f = ctx.stack.pop();
+            if (f.victim == victim) {
+                finish(ctx, f, result, false);
+                return;
+            }
+            finish(ctx, f, false, true);
+        }
+    }
+
+    /**
+     * 每 tick 开头：上一 tick 留下的帧说明有 hurt 没走到 RETURN（异常或被提前返回），收尾掉
+     */
+    public static void tickStart() {
+        Ctx ctx = CTX.get();
+        ctx.upstream = null;
+        ctx.crit = null;
+        ctx.attackTarget = null;
+        while (!ctx.stack.isEmpty()) {
+            finish(ctx, ctx.stack.pop(), false, true);
+        }
+    }
+
+    private static void begin(@Nonnull Ctx ctx, @Nonnull Frame f, float amount, @Nullable Upstream up) {
+        LivingEntity victim = f.victim;
+        DamageSource src = f.source;
+        TraceRecord r = new TraceRecord();
+        f.rec = r;
+        r.id = nextId++;
+        for (Frame below : ctx.stack) {
+            if (below != f && below.rec != null) {
+                r.parentId = below.rec.id;
+                break;
+            }
+        }
+        r.gameTime = victim.level().getGameTime();
+        Entity attacker = src.getEntity();
+        Entity direct = src.getDirectEntity();
+        r.attackerId = attacker != null ? attacker.getUUID() : null;
+        r.victimId = victim.getUUID();
+        r.attacker = attacker != null ? attacker.getDisplayName().copy() : Component.translatable("battlecorrection.trace.no_attacker");
+        r.direct = direct != null && direct != attacker ? direct.getDisplayName().copy() : Component.empty();
+        r.victim = victim.getDisplayName().copy();
+        r.damageType = src.typeHolder().unwrapKey().map(k -> k.location().toString()).orElse(src.getMsgId());
+        if (attacker instanceof LivingEntity living && direct == attacker && !living.getMainHandItem().isEmpty()) {
+            r.weapon = living.getMainHandItem().getHoverName().copy();
+        }
+        r.victimMaxHealth = victim.getMaxHealth();
+
+        CallerInfo.Caller caller = CallerInfo.find();
+        r.initiator = caller.owner().name();
+        r.initiatorHover.add(Component.translatable("battlecorrection.trace.hover.called_from", caller.where()));
+
+        f.invulTime = victim.invulnerableTime;
+        f.lastHurt = lastHurt(victim);
+        f.entryAmount = amount;
+        r.entry = amount;
+
+        if (up != null) {
+            r.steps.addAll(up.steps);
+            f.cur = up.amount;
+            if (!TraceMath.close(up.amount, amount)) {
+                CallerInfo.Caller override = CallerInfo.findHurtOverride(victim);
+                if (override != null) {
+                    step(f, TraceStep.Kind.MOD, override.owner().name(),
+                            Component.translatable("battlecorrection.trace.step.hurt_override"), amount,
+                            List.of(Component.literal(override.where())));
+                } else {
+                    checkpoint(f, amount, Point.ENTRY);
+                }
+            }
+        } else {
+            Component type = Component.literal(r.damageType);
+            step(f, TraceStep.Kind.ATTACKER, caller.owner().name(),
+                    Component.translatable("battlecorrection.trace.step.entry", type), 0F, amount,
+                    List.of(Component.translatable("battlecorrection.trace.hover.called_from", caller.where())));
+        }
+        f.cur = amount;
+    }
+
+    private static void finish(@Nonnull Ctx ctx, @Nonnull Frame f, boolean result, boolean broken) {
+        float healthNow = f.victim.getHealth();
+        // 嵌套的 hurt 打在同一个目标身上，掉的血要从外层对账里扣掉
+        for (Frame below : ctx.stack) {
+            if (below.victim == f.victim && below.reachedActually && !below.finishedActually) {
+                below.childLoss += f.health0 - healthNow;
+                break;
+            }
+        }
+        TraceRecord r = f.rec;
+        if (r == null) {
+            return;
+        }
+        r.finalValue = f.cur;
+        r.victimHealthAfter = healthNow;
+        // hurt 在开头被别的模组取消时我们的 RETURN 不会跑（帧悬空），或者外层照常返回但原因说不清；
+        // 只要血没掉，就按「谁在 hurt 里注入了可取消的开头」归因
+        if (!f.reachedActually && TraceMath.close(f.health0 - healthNow - f.childLoss, 0F)
+                && (broken || reasonUnknown(f))) {
+            List<MixinSuspects.Hit> hits = atLayer(f, f.layer,
+                    new MixinSuspects.Query(Spot.HURT, Set.of(MixinSuspects.Kind.HEAD_CANCEL), NONE));
+            if (!hits.isEmpty()) {
+                blame(f, TraceStep.Kind.CANCEL, hits, "battlecorrection.trace.step.cancel.hurt_head", 0F);
+                r.outcome = TraceRecord.Outcome.NO_DAMAGE;
+                r.outcomeText = Component.translatable("battlecorrection.trace.outcome.canceled_by_mod");
+                r.finalValue = 0F;
+                r.healthLoss = 0F;
+                r.mismatch = 0F;
+                r.reconciled = true;
+                send(r, f.victim, f.source);
+                return;
+            }
+        }
+        if (broken) {
+            r.outcome = TraceRecord.Outcome.INCOMPLETE;
+            r.outcomeText = Component.translatable("battlecorrection.trace.outcome.incomplete");
+            r.reconciled = false;
+            r.healthLoss = f.health0 - healthNow - f.childLoss;
+        } else if (!f.reachedActually) {
+            r.outcome = TraceRecord.Outcome.NO_DAMAGE;
+            r.outcomeText = noDamageReason(f);
+            r.healthLoss = f.health0 - healthNow - f.childLoss;
+            r.reconciled = TraceMath.close(r.healthLoss, 0F);
+            r.mismatch = r.healthLoss;
+            if (r.steps.isEmpty() || !TraceMath.close(f.cur, 0F)) {
+                step(f, TraceStep.Kind.INFO, Component.translatable("battlecorrection.trace.who.vanilla"), r.outcomeText, 0F,
+                        List.of());
+                r.finalValue = 0F;
+            }
+        } else {
+            if (!f.finishedActually) {
+                takeover(f);
+            }
+            boolean hurt = r.healthLoss > 0F || r.absorbed > 0F;
+            r.outcome = hurt ? TraceRecord.Outcome.APPLIED : TraceRecord.Outcome.NO_DAMAGE;
+            r.outcomeText = hurt
+                    ? Component.translatable("battlecorrection.trace.outcome.applied", TraceMath.fmt(r.healthLoss), TraceMath.fmt(r.absorbed))
+                    : Component.translatable("battlecorrection.trace.outcome.zero");
+        }
+        send(r, f.victim, f.source);
+    }
+
+    private static boolean reasonUnknown(@Nonnull Frame f) {
+        return noDamageReason(f).getContents() instanceof TranslatableContents t && t.getKey().endsWith(".outcome.unknown");
+    }
+
+    /**
+     * actuallyHurt 的 RETURN 没跑到、hurt 却正常返回了：actuallyHurt 被别的模组在中途接管（自己扣血后取消），
+     * 实际掉血和流水对不上的那部分记在接管者头上
+     */
+    private static void takeover(@Nonnull Frame f) {
+        absorption(f);
+        float loss = f.healthAtActually - f.childLoss - f.victim.getHealth();
+        if (!TraceMath.close(f.cur, loss)) {
+            List<MixinSuspects.Hit> hits = suspects(f,
+                    new MixinSuspects.Query(Spot.ACTUALLY_HURT, Set.of(MixinSuspects.Kind.HEAD_CANCEL), NONE));
+            if (!hits.isEmpty() && f.rec.steps.size() < TraceRecord.MAX_STEPS) {
+                f.rec.steps.add(suspectStep(f.cur, loss, Component.translatable("battlecorrection.trace.stage.takeover"), hits,
+                        List.of()));
+                f.cur = loss;
+            }
+        }
+        reconcile(f);
+    }
+
+    /**
+     * 玩家的 hurt 分三层（ServerPlayer / Player / LivingEntity），知道事情出在哪层就只查那一层的类；别的生物查整条继承链
+     */
+    @Nonnull
+    private static List<MixinSuspects.Hit> atLayer(@Nonnull Frame f, int layer, @Nonnull MixinSuspects.Query q) {
+        if (f.outer == 0) {
+            return suspects(f, q);
+        }
+        Entity attacker = f.source.getEntity();
+        Class<?> at = layer == 2 ? ServerPlayer.class : layer == 1 ? Player.class : LivingEntity.class;
+        return MixinSuspects.find(List.of(at), attacker != null ? attacker.getClass() : null, List.of(q));
+    }
+
+    private static void sourceSwapped(@Nonnull Frame f, @Nonnull DamageSource now, int layer) {
+        List<MixinSuspects.Hit> hits = atLayer(f, layer, new MixinSuspects.Query(Spot.HURT, Set.of(MixinSuspects.Kind.SOURCE), NONE));
+        blame(f, TraceStep.Kind.MOD, hits, "battlecorrection.trace.step.source_swapped", f.cur,
+                Component.literal(damageTypeOf(f.source)), Component.literal(damageTypeOf(now)));
+        f.source = now;
+    }
+
+    @Nonnull
+    private static List<MixinSuspects.Hit> suspects(@Nonnull Frame f, @Nonnull MixinSuspects.Query q) {
+        Entity attacker = f.source.getEntity();
+        return MixinSuspects.find(f.victim.getClass(), attacker != null ? attacker.getClass() : null, List.of(q));
+    }
+
+    /**
+     * 不是数值差额、而是「做了某件事」的一行（取消、换来源、强制格挡）：只有一个模组就写它，几个就并列，用 key_many 的说法
+     */
+    private static void blame(@Nonnull Frame f, @Nonnull TraceStep.Kind kindIfKnown, @Nonnull List<MixinSuspects.Hit> hits,
+                              @Nonnull String key, float after, Object... args) {
+        Map<String, Set<Spot>> byMod = byMod(hits);
+        Component who = byMod.isEmpty() ? unknown() : whoOf(byMod);
+        TraceStep.Kind kind = byMod.size() == 1 ? kindIfKnown : TraceStep.Kind.UNKNOWN;
+        Component what = Component.translatable(byMod.size() > 1 ? key + "_many" : key, args);
+        step(f, kind, who, what, after, MixinSuspects.describe(hits));
+    }
+
+    @Nonnull
+    private static Map<String, Set<Spot>> byMod(@Nonnull List<MixinSuspects.Hit> hits) {
+        Map<String, Set<Spot>> byMod = new LinkedHashMap<>();
+        for (MixinSuspects.Hit h : hits) {
+            byMod.computeIfAbsent(h.mod(), k -> new LinkedHashSet<>()).add(h.spot());
+        }
+        return byMod;
+    }
+
+    @Nonnull
+    private static Component whoOf(@Nonnull Map<String, Set<Spot>> byMod) {
+        MutableComponent who = Component.empty();
+        int n = 0;
+        for (String mod : byMod.keySet()) {
+            if (n == 3) {
+                who.append(Component.translatable("battlecorrection.trace.who.more", byMod.size() - 3));
+                break;
+            }
+            if (n++ > 0) {
+                who.append(Component.translatable("battlecorrection.trace.list_sep"));
+            }
+            who.append(mod);
+        }
+        return who;
+    }
+
+    @Nonnull
+    private static Component noDamageReason(@Nonnull Frame f) {
+        LivingEntity v = f.victim;
+        DamageSource s = f.source;
+        if (f.attackCanceled) {
+            return Component.translatable("battlecorrection.trace.outcome.attack_canceled");
+        }
+        if (v instanceof Player p && p.getAbilities().invulnerable && !s.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+            return Component.translatable("battlecorrection.trace.outcome.invulnerable_player");
+        }
+        if (v instanceof Player target && s.getEntity() instanceof Player attacker && attacker != target
+                && !target.canHarmPlayer(attacker)) {
+            return Component.translatable("battlecorrection.trace.outcome.pvp");
+        }
+        if (v.isInvulnerableTo(s)) {
+            return Component.translatable("battlecorrection.trace.outcome.immune");
+        }
+        if (f.health0 <= 0F) {
+            return Component.translatable("battlecorrection.trace.outcome.dead");
+        }
+        if (s.is(DamageTypeTags.IS_FIRE) && v.hasEffect(MobEffects.FIRE_RESISTANCE)) {
+            return Component.translatable("battlecorrection.trace.outcome.fire_resistance");
+        }
+        if (v instanceof Player && s.scalesWithDifficulty() && v.level().getDifficulty() == Difficulty.PEACEFUL) {
+            return Component.translatable("battlecorrection.trace.outcome.peaceful");
+        }
+        if (f.invulTime > 10 && !s.is(DamageTypeTags.BYPASSES_COOLDOWN)) {
+            return Component.translatable("battlecorrection.trace.outcome.cooldown", TraceMath.fmt(f.lastHurt));
+        }
+        return Component.translatable("battlecorrection.trace.outcome.unknown");
+    }
+
+    // ---------------------------------------------------------------- 原版各步
+
+    private static void difficulty(@Nonnull Frame f, float amount) {
+        DamageSource s = f.source;
+        float in = f.cur;
+        float exp = in;
+        Difficulty d = f.victim.level().getDifficulty();
+        if (s.scalesWithDifficulty()) {
+            if (d == Difficulty.EASY) {
+                exp = Math.min(in / 2.0F + 1.0F, in);
+            } else if (d == Difficulty.HARD) {
+                exp = in * 3.0F / 2.0F;
+            }
+        }
+        if (exp != in) {
+            step(f, TraceStep.Kind.VANILLA, vanilla(),
+                    Component.translatable("battlecorrection.trace.step.difficulty", d.getDisplayName()), exp,
+                    List.of(Component.translatable(d == Difficulty.EASY
+                            ? "battlecorrection.trace.hover.difficulty_easy" : "battlecorrection.trace.hover.difficulty_hard")));
+        }
+        checkpoint(f, amount, Point.LIVING_HURT);
+    }
+
+    public static void attackResult(@Nonnull LivingEntity victim, boolean ok) {
+        Frame f = frame(victim);
+        if (f == null || ok) {
+            return;
+        }
+        f.attackCanceled = true;
+        CancelMark last = lastCancel(f, Stage.ATTACK);
+        Component who = last != null ? last.caller.owner().name() : unknown();
+        List<Component> hover = last != null ? List.of(Component.literal(last.caller.where())) : List.of();
+        step(f, TraceStep.Kind.CANCEL, who, Component.translatable("battlecorrection.trace.step.cancel.attack"), 0F, hover);
+    }
+
+    public static void shieldResult(@Nonnull LivingEntity victim, @Nullable ShieldBlockEvent ev) {
+        Frame f = frame(victim);
+        if (f == null || ev == null) {
+            return;
+        }
+        if (HYBRID) {
+            hardhat(f);
+        }
+        f.rec.steps.addAll(f.shieldChanges);
+        f.shieldChanges.clear();
+        if (ev.isCanceled()) {
+            CancelMark last = lastCancel(f, Stage.SHIELD);
+            step(f, TraceStep.Kind.INFO, last != null ? last.caller.owner().name() : unknown(),
+                    Component.translatable("battlecorrection.trace.step.shield_canceled"), f.cur,
+                    last != null ? List.of(Component.literal(last.caller.where())) : List.of());
+            return;
+        }
+        // 原版只有举着盾 isDamageSourceBlocked 才会是 true，没举盾却走到了这里，是有模组改了格挡判定
+        if (!victim.isBlocking()) {
+            blame(f, TraceStep.Kind.MOD, suspects(f, new MixinSuspects.Query(Spot.HURT, NONE, MixinSuspects.Kind.CHANGING)),
+                    "battlecorrection.trace.step.shield_forced", f.cur);
+        }
+        float blocked = ev.getBlockedDamage();
+        if (blocked == 0F) {
+            return;
+        }
+        // Tenet 的 CraftEventFactory 只给玩家加 BLOCKING 修正，别的生物这里照样减，到 Bukkit 事件重算时又加回去
+        if (HYBRID && !(victim instanceof Player)) {
+            f.blockedIgnored = blocked;
+        }
+        boolean changed = !TraceMath.close(blocked, ev.getOriginalBlockedDamage());
+        step(f, changed ? TraceStep.Kind.MOD : TraceStep.Kind.VANILLA, vanilla(),
+                Component.translatable("battlecorrection.trace.step.shield", TraceMath.fmt(blocked)), f.cur - blocked,
+                List.of(Component.translatable("battlecorrection.trace.hover.shield", victim.getUseItem().getHoverName())));
+    }
+
+    public static void actuallyHurtHead(@Nonnull LivingEntity victim, @Nonnull DamageSource src, float amount) {
+        Frame f = frame(victim);
+        if (f == null || f.reachedActually) {
+            return;
+        }
+        if (f.source != src) {
+            sourceSwapped(f, src, f.layer);
+        }
+        f.reachedActually = true;
+        f.healthAtActually = victim.getHealth();
+        f.absorbAtActually = victim.getAbsorptionAmount();
+        DamageSource s = f.source;
+        if (s.is(DamageTypeTags.IS_FREEZING) && victim.getType().is(EntityTypeTags.FREEZE_HURTS_EXTRA_TYPES)) {
+            step(f, TraceStep.Kind.VANILLA, vanilla(), Component.translatable("battlecorrection.trace.step.freeze"), f.cur * 5.0F,
+                    List.of());
+        }
+        if (f.invulTime > 10 && !s.is(DamageTypeTags.BYPASSES_COOLDOWN)) {
+            step(f, TraceStep.Kind.VANILLA, vanilla(),
+                    Component.translatable("battlecorrection.trace.step.cooldown", TraceMath.fmt(f.lastHurt)), f.cur - f.lastHurt,
+                    List.of(Component.translatable("battlecorrection.trace.hover.cooldown")));
+        }
+        checkpoint(f, amount, Point.ACTUALLY);
+    }
+
+    public static void actuallyHurtReturn(@Nonnull LivingEntity victim) {
+        Frame f = frame(victim);
+        if (f == null || !f.reachedActually || f.finishedActually) {
+            return;
+        }
+        reconcile(f);
+    }
+
+    /**
+     * 对账：流水终值应该等于实际掉的血（夹在 0 和最大生命之间）
+     */
+    private static void reconcile(@Nonnull Frame f) {
+        LivingEntity victim = f.victim;
+        f.finishedActually = true;
+        // 有的模组（L2 Damage Tracker）把扣血事件挪到金色心之前，吸收要到这里才看得到
+        absorption(f);
+        TraceRecord r = f.rec;
+        float h0 = f.healthAtActually - f.childLoss;
+        float h1 = victim.getHealth();
+        r.healthLoss = h0 - h1;
+        float expectedAfter = Math.max(0F, Math.min(victim.getMaxHealth(), h0 - Math.max(0F, f.cur)));
+        if (f.cur < 0F) {
+            expectedAfter = Math.min(victim.getMaxHealth(), h0 - f.cur);
+        }
+        float expectedLoss = h0 - expectedAfter;
+        r.mismatch = r.healthLoss - expectedLoss;
+        r.reconciled = TraceMath.close(r.healthLoss, expectedLoss);
+        if (!r.reconciled && h1 > 0F && !f.healthSets.isEmpty()) {
+            explainHealthSets(f, r.mismatch);
+            float after = Math.max(0F, Math.min(victim.getMaxHealth(), h0 - f.cur));
+            r.mismatch = r.healthLoss - (h0 - after);
+            r.reconciled = TraceMath.close(r.mismatch, 0F);
+        }
+    }
+
+    public static void setHealthHead(@Nonnull LivingEntity victim, float value) {
+        if (victim.level().isClientSide) {
+            return;
+        }
+        Frame f = frame(victim);
+        if (f == null || !f.reachedActually || f.finishedActually || f.healthSets.size() >= 8) {
+            return;
+        }
+        CallerInfo.Direct d = CallerInfo.setHealthCaller();
+        f.healthSets.add(new HealthSet(victim.getHealth(), value, d.owner(), d.handler()));
+    }
+
+    /**
+     * 流水终值和实际掉血对不上时，看结算期间的每一次写血：原版那一处写的数被改了、别的模组另外直接改了血、
+     * 还是写进去以后又变了，分别记一行
+     */
+    private static void explainHealthSets(@Nonnull Frame f, float residual) {
+        TraceRecord r = f.rec;
+        if (r == null) {
+            return;
+        }
+        boolean vanillaSeen = false;
+        // 原版那一处写的应该正好是流水终值；别的模组先写的那几下已经算进 before，不影响这一处
+        float dmg = Math.max(0F, f.cur);
+        for (HealthSet s : f.healthSets) {
+            float loss = s.before() - s.value();
+            float extra;
+            TraceStep st;
+            if (s.owner() != null) {
+                extra = loss;
+                st = new TraceStep(TraceStep.Kind.MOD, s.owner().name(),
+                        Component.translatable("battlecorrection.trace.step.set_health_direct"), f.cur, f.cur + extra, List.of());
+            } else if (!vanillaSeen && !s.handler()) {
+                vanillaSeen = true;
+                extra = loss - dmg;
+                st = TraceMath.close(extra, 0F) ? null : suspectStep(f.cur, f.cur + extra,
+                        Component.translatable("battlecorrection.trace.stage.set_health"),
+                        suspects(f, new MixinSuspects.Query(Spot.ACTUALLY_HURT, Set.of(MixinSuspects.Kind.BODY), NONE)), List.of());
+            } else {
+                vanillaSeen = true;
+                extra = s.handler() ? loss - dmg : loss;
+                st = TraceMath.close(extra, 0F) ? null : suspectStep(f.cur, f.cur + extra,
+                        Component.translatable("battlecorrection.trace.stage.set_health"),
+                        suspects(f, new MixinSuspects.Query(Spot.ACTUALLY_HURT, Set.of(MixinSuspects.Kind.BODY), NONE)), List.of());
+            }
+            if (st != null && r.steps.size() < TraceRecord.MAX_STEPS) {
+                r.steps.add(st);
+                f.cur += extra;
+                residual -= extra;
+            }
+        }
+        if (!TraceMath.close(residual, 0F) && r.steps.size() < TraceRecord.MAX_STEPS) {
+            r.steps.add(suspectStep(f.cur, f.cur + residual, Component.translatable("battlecorrection.trace.stage.health_write"),
+                    suspects(f, MixinSuspects.Query.any(Spot.SET_HEALTH)), List.of()));
+            f.cur += residual;
+        }
+    }
+
+    public static void armorHead(@Nonnull LivingEntity victim, float amount) {
+        Frame f = frame(victim);
+        if (f == null || f.inBukkit || f.armorDone || !f.reachedActually) {
+            return;
+        }
+        if (HYBRID) {
+            hardhat(f);
+        }
+        checkpoint(f, amount, Point.ARMOR_IN);
+    }
+
+    public static void armorReturn(@Nonnull LivingEntity victim, float result) {
+        Frame f = frame(victim);
+        if (f == null || f.inBukkit || f.armorDone || !f.reachedActually) {
+            return;
+        }
+        f.armorDone = true;
+        DamageSource s = f.source;
+        if (!s.is(DamageTypeTags.BYPASSES_ARMOR)) {
+            // getArmorValue 本身可能被改过（star_fantasy_library 在 RETURN 换值），原版行按属性算，差的另起一行归因
+            int armor = Mth.floor(victim.getAttributeValue(Attributes.ARMOR));
+            int actualArmor = victim.getArmorValue();
+            float toughness = (float) victim.getAttributeValue(Attributes.ARMOR_TOUGHNESS);
+            float in = f.cur;
+            float exp = CombatRules.getDamageAfterAbsorb(in, (float) armor, toughness);
+            List<Component> hover = new ArrayList<>();
+            hover.add(Component.translatable("battlecorrection.trace.hover.armor_formula"));
+            hover.addAll(TraceMath.attributeLines(victim, Attributes.ARMOR, Component.translatable("attribute.name.generic.armor")));
+            hover.addAll(TraceMath.attributeLines(victim, Attributes.ARMOR_TOUGHNESS,
+                    Component.translatable("attribute.name.generic.armor_toughness")));
+            if (exp != in || armor > 0) {
+                step(f, TraceStep.Kind.VANILLA, vanilla(),
+                        Component.translatable("battlecorrection.trace.step.armor", armor, TraceMath.fmt(toughness)), exp, hover);
+            }
+            if (actualArmor != armor && f.rec.steps.size() < TraceRecord.MAX_STEPS) {
+                float modded = CombatRules.getDamageAfterAbsorb(in, (float) actualArmor, toughness);
+                f.rec.steps.add(suspectStep(f.cur, modded, Component.translatable("battlecorrection.trace.stage.armor_value"),
+                        suspects(f, MixinSuspects.Query.any(Spot.ARMOR_VALUE)),
+                        List.of(Component.translatable("battlecorrection.trace.hover.armor_value", armor, actualArmor))));
+                f.cur = modded;
+            }
+        }
+        checkpoint(f, result, Point.ARMOR_OUT);
+    }
+
+    public static void magicHead(@Nonnull LivingEntity victim, float amount) {
+        Frame f = frame(victim);
+        if (f == null || f.inBukkit || f.magicDone || !f.reachedActually) {
+            return;
+        }
+        if (HYBRID && !f.resistanceDone) {
+            resistance(f);
+        }
+        checkpoint(f, amount, Point.MAGIC_IN);
+    }
+
+    public static void magicReturn(@Nonnull LivingEntity victim, float result) {
+        Frame f = frame(victim);
+        if (f == null || f.inBukkit || f.magicDone || !f.reachedActually) {
+            return;
+        }
+        f.magicDone = true;
+        DamageSource s = f.source;
+        if (!s.is(DamageTypeTags.BYPASSES_EFFECTS)) {
+            if (!f.resistanceDone) {
+                resistance(f);
+            }
+            if (f.cur > 0F && !s.is(DamageTypeTags.BYPASSES_ENCHANTMENTS)) {
+                int k = EnchantmentHelper.getDamageProtection(victim.getArmorSlots(), s);
+                if (k > 0) {
+                    List<Component> hover = new ArrayList<>();
+                    hover.add(Component.translatable("battlecorrection.trace.hover.protection_formula"));
+                    hover.addAll(TraceMath.protectionLines(victim, s));
+                    step(f, TraceStep.Kind.VANILLA, vanilla(), Component.translatable("battlecorrection.trace.step.protection", k),
+                            CombatRules.getDamageAfterMagicAbsorb(f.cur, (float) k), hover);
+                }
+            } else if (f.cur <= 0F) {
+                f.cur = 0F;
+            }
+        }
+        checkpoint(f, result, Point.MAGIC_OUT);
+        f.absorbSnap = victim.getAbsorptionAmount();
+    }
+
+    /**
+     * 别的模组在护甲 / 魔法减伤 RETURN 处改的返回值到这里才看得到
+     */
+    public static void armorLate(@Nonnull LivingEntity victim, float result) {
+        Frame f = frame(victim);
+        if (f == null || f.inBukkit || !f.armorDone || f.armorLateDone) {
+            return;
+        }
+        f.armorLateDone = true;
+        checkpoint(f, result, Point.ARMOR_LATE);
+    }
+
+    public static void magicLate(@Nonnull LivingEntity victim, float result) {
+        Frame f = frame(victim);
+        if (f == null || f.inBukkit || !f.magicDone || f.magicLateDone) {
+            return;
+        }
+        f.magicLateDone = true;
+        checkpoint(f, result, Point.MAGIC_LATE);
+    }
+
+    private static void resistance(@Nonnull Frame f) {
+        f.resistanceDone = true;
+        LivingEntity v = f.victim;
+        DamageSource s = f.source;
+        MobEffectInstance eff = v.getEffect(MobEffects.DAMAGE_RESISTANCE);
+        if (s.is(DamageTypeTags.BYPASSES_EFFECTS) || eff == null || s.is(DamageTypeTags.BYPASSES_RESISTANCE)) {
+            return;
+        }
+        int i = (eff.getAmplifier() + 1) * 5;
+        int j = 25 - i;
+        float x = f.cur * (float) j;
+        float exp = Math.max(x / 25.0F, 0.0F);
+        step(f, TraceStep.Kind.VANILLA, vanilla(),
+                Component.translatable("battlecorrection.trace.step.resistance", eff.getAmplifier() + 1), exp,
+                List.of(Component.translatable("battlecorrection.trace.hover.resistance")));
+    }
+
+    private static void hardhat(@Nonnull Frame f) {
+        if (f.hardhatDone) {
+            return;
+        }
+        f.hardhatDone = true;
+        if (f.source.is(DamageTypeTags.DAMAGES_HELMET) && !f.victim.getItemBySlot(EquipmentSlot.HEAD).isEmpty()) {
+            step(f, TraceStep.Kind.VANILLA, vanilla(), Component.translatable("battlecorrection.trace.step.hardhat"),
+                    f.cur * 0.75F, List.of());
+        }
+    }
+
+    private static void absorption(@Nonnull Frame f) {
+        if (f.absorptionDone) {
+            return;
+        }
+        float before = Float.isNaN(f.absorbSnap) ? f.absorbAtActually : f.absorbSnap;
+        float consumed = before - f.victim.getAbsorptionAmount();
+        if (consumed > 0F) {
+            f.absorptionDone = true;
+            f.rec.absorbed = consumed;
+            step(f, TraceStep.Kind.VANILLA, vanilla(),
+                    Component.translatable("battlecorrection.trace.step.absorption", TraceMath.fmt(before)), f.cur - consumed,
+                    List.of(Component.translatable("battlecorrection.trace.hover.absorption")));
+        }
+    }
+
+    // ---------------------------------------------------------------- 两个伤害事件
+
+    public static void hurtEventHead(@Nonnull LivingEntity victim, float amount) {
+        Frame f = frame(victim);
+        if (f == null) {
+            return;
+        }
+        checkpoint(f, amount, Point.HURT_EVENT);
+    }
+
+    public static void hurtEventReturn(@Nonnull LivingEntity victim, float result) {
+        eventReturn(victim, result, Stage.HURT);
+    }
+
+    public static void damageEventHead(@Nonnull LivingEntity victim, float amount) {
+        Frame f = frame(victim);
+        if (f == null) {
+            return;
+        }
+        absorption(f);
+        checkpoint(f, amount, Point.DAMAGE_EVENT);
+    }
+
+    public static void damageEventReturn(@Nonnull LivingEntity victim, float result) {
+        eventReturn(victim, result, Stage.DAMAGE);
+    }
+
+    public static void hurtEventLate(@Nonnull LivingEntity victim, float result) {
+        Frame f = frame(victim);
+        if (f != null && f.lastPoint.ordinal() < Point.HURT_EVENT_LATE.ordinal()) {
+            checkpoint(f, result, Point.HURT_EVENT_LATE);
+        }
+    }
+
+    public static void damageEventLate(@Nonnull LivingEntity victim, float result) {
+        Frame f = frame(victim);
+        if (f != null && f.lastPoint.ordinal() < Point.DAMAGE_EVENT_LATE.ordinal()) {
+            checkpoint(f, result, Point.DAMAGE_EVENT_LATE);
+        }
+    }
+
+    private static void eventReturn(@Nonnull LivingEntity victim, float result, @Nonnull Stage stage) {
+        Frame f = frame(victim);
+        if (f == null) {
+            return;
+        }
+        CancelMark last = lastCancel(f, stage);
+        if (last != null && last.cancel) {
+            step(f, TraceStep.Kind.CANCEL, last.caller.owner().name(),
+                    Component.translatable(stage == Stage.HURT ? "battlecorrection.trace.step.cancel.hurt"
+                            : "battlecorrection.trace.step.cancel.damage"), 0F,
+                    List.of(Component.literal(last.caller.where())));
+        }
+        checkpoint(f, result, stage == Stage.HURT ? Point.HURT_EVENT_END : Point.DAMAGE_EVENT_END);
+    }
+
+    /**
+     * LivingHurtEvent / LivingDamageEvent 的 setAmount
+     */
+    public static void onSetAmount(@Nonnull LivingEvent ev, float oldValue, float newValue) {
+        Frame f = frame(ev.getEntity());
+        if (f == null || oldValue == newValue) {
+            return;
+        }
+        boolean hurt = ev instanceof LivingHurtEvent;
+        checkpoint(f, oldValue, hurt ? Point.HURT_EVENT : Point.DAMAGE_EVENT);
+        CallerInfo.Caller c = CallerInfo.find();
+        Component what = describeChange(hurt ? "battlecorrection.trace.step.hurt_event" : "battlecorrection.trace.step.damage_event",
+                c, oldValue, newValue);
+        step(f, TraceStep.Kind.MOD, c.owner().name(), what, newValue,
+                List.of(Component.literal(c.where()), Component.translatable(hurt
+                        ? "battlecorrection.trace.hover.hurt_event" : "battlecorrection.trace.hover.damage_event")));
+    }
+
+    @Nonnull
+    private static Component describeChange(@Nonnull String key, @Nonnull CallerInfo.Caller c, float oldValue, float newValue) {
+        String op;
+        if (oldValue != 0F && newValue != 0F && Math.signum(oldValue) == Math.signum(newValue)) {
+            float ratio = newValue / oldValue;
+            float pct = (ratio - 1F) * 100F;
+            op = Math.abs(pct) < 1000F ? TraceMath.signed(pct) + "%" : "×" + TraceMath.fmt(ratio);
+        } else {
+            op = TraceMath.signed(newValue - oldValue);
+        }
+        Component obj = c.object();
+        return obj != null
+                ? Component.translatable(key + ".named", obj, op)
+                : Component.translatable(key, op);
+    }
+
+    public static void onCancel(@Nonnull Event ev, boolean cancel) {
+        Stage stage;
+        LivingEntity entity;
+        if (ev instanceof LivingAttackEvent e) {
+            stage = Stage.ATTACK;
+            entity = e.getEntity();
+        } else if (ev instanceof ShieldBlockEvent e) {
+            stage = Stage.SHIELD;
+            entity = e.getEntity();
+        } else if (ev instanceof LivingHurtEvent e) {
+            stage = Stage.HURT;
+            entity = e.getEntity();
+        } else if (ev instanceof LivingDamageEvent e) {
+            stage = Stage.DAMAGE;
+            entity = e.getEntity();
+        } else {
+            return;
+        }
+        Frame f = frame(entity);
+        if (f != null) {
+            f.cancels.add(new CancelMark(stage, cancel, CallerInfo.find()));
+        }
+    }
+
+    public static void onSetBlocked(@Nonnull ShieldBlockEvent ev, float oldValue, float newValue) {
+        Frame f = frame(ev.getEntity());
+        if (f == null || oldValue == newValue) {
+            return;
+        }
+        CallerInfo.Caller c = CallerInfo.find();
+        f.shieldChanges.add(new TraceStep(TraceStep.Kind.INFO, c.owner().name(),
+                Component.translatable("battlecorrection.trace.step.shield_change", TraceMath.fmt(oldValue), TraceMath.fmt(newValue)),
+                f.cur, f.cur, List.of(Component.literal(c.where()))));
+    }
+
+    // ---------------------------------------------------------------- Bukkit（混合端）
+
+    public static void bukkitHead() {
+        Frame f = topTracked();
+        if (f != null) {
+            f.inBukkit = true;
+            f.plugins.clear();
+        }
+    }
+
+    public static void bukkitReturn(@Nullable Object event) {
+        Frame f = topTracked();
+        if (f == null || event == null) {
+            return;
+        }
+        LivingEntity living = f.victim;
+        f.inBukkit = false;
+        float fin;
+        boolean canceled;
+        try {
+            fin = ((Number) event.getClass().getMethod("getFinalDamage").invoke(event)).floatValue();
+            canceled = (Boolean) event.getClass().getMethod("isCancelled").invoke(event);
+        } catch (Throwable t) {
+            return;
+        }
+        Component who = f.plugins.isEmpty() ? Component.translatable("battlecorrection.trace.who.plugin")
+                : Component.translatable("battlecorrection.trace.who.plugin_named", String.join(", ", f.plugins));
+        if (canceled) {
+            step(f, TraceStep.Kind.CANCEL, who, Component.translatable("battlecorrection.trace.step.cancel.plugin"), 0F, List.of());
+            return;
+        }
+        if (f.blockedIgnored > 0F) {
+            step(f, TraceStep.Kind.INFO, Component.translatable("battlecorrection.trace.who.server"),
+                    Component.translatable("battlecorrection.trace.step.shield_ignored", TraceMath.fmt(f.blockedIgnored)),
+                    f.cur + f.blockedIgnored, List.of(Component.translatable("battlecorrection.trace.hover.shield_ignored")));
+            f.blockedIgnored = 0F;
+        }
+        float absorb = living.getAbsorptionAmount();
+        float expected = f.cur - (f.cur > 0F ? Math.min(f.cur, absorb) : 0F);
+        if (!TraceMath.close(expected, fin)) {
+            step(f, TraceStep.Kind.MOD, who, Component.translatable("battlecorrection.trace.step.plugin"), f.cur + (fin - expected),
+                    List.of(Component.translatable("battlecorrection.trace.hover.plugin")));
+        }
+        f.absorbSnap = absorb;
+    }
+
+    public static void onBukkitSetDamage() {
+        Frame target = null;
+        for (Frame f : CTX.get().stack) {
+            if (f.inBukkit) {
+                target = f;
+                break;
+            }
+        }
+        if (target == null) {
+            return;
+        }
+        CallerInfo.Caller c = CallerInfo.find();
+        if (c.owner().plugin()) {
+            target.plugins.add(c.owner().display());
+        }
+    }
+
+    // ---------------------------------------------------------------- 攻击方
+
+    public static void critHead(@Nonnull Player player, @Nullable Entity target) {
+        Ctx ctx = CTX.get();
+        ctx.critTracked = !player.level().isClientSide && (isSubject(player) || isSubject(target));
+        ctx.critChanges.clear();
+        ctx.crit = null;
+        ctx.critStep = null;
+    }
+
+    public static void critReturn(@Nonnull Player player, @Nonnull Entity target, boolean vanillaCrit, float vanillaMod,
+                                  @Nullable CriticalHitEvent result) {
+        Ctx ctx = CTX.get();
+        List<TraceStep> crit = new ArrayList<>(ctx.critChanges);
+        ctx.critChanges.clear();
+        ctx.critStep = null;
+        if (result != null) {
+            float mod = result.getDamageModifier();
+            boolean vanillaOnly = vanillaCrit && crit.isEmpty();
+            ctx.critMod = mod;
+            ctx.critStep = new TraceStep(vanillaOnly ? TraceStep.Kind.ATTACKER : TraceStep.Kind.MOD,
+                    vanillaOnly ? vanilla() : (crit.isEmpty() ? unknown() : crit.get(crit.size() - 1).who()),
+                    Component.translatable(vanillaCrit ? "battlecorrection.trace.step.crit" : "battlecorrection.trace.step.crit_forced",
+                            TraceMath.fmt(mod)),
+                    0F, 0F, List.of(Component.translatable("battlecorrection.trace.hover.crit")));
+        }
+        ctx.crit = crit;
+    }
+
+    public static void onCritModifier(@Nonnull CriticalHitEvent ev, float oldValue, float newValue) {
+        if (oldValue == newValue || !CTX.get().critTracked) {
+            return;
+        }
+        CallerInfo.Caller c = CallerInfo.find();
+        CTX.get().critChanges.add(new TraceStep(TraceStep.Kind.INFO, c.owner().name(),
+                Component.translatable("battlecorrection.trace.step.crit_modifier", TraceMath.fmt(oldValue), TraceMath.fmt(newValue)),
+                0F, 0F, List.of(Component.literal(c.where()))));
+    }
+
+    public static void onCritResult(@Nonnull CriticalHitEvent ev, @Nonnull Event.Result result) {
+        if (!CTX.get().critTracked) {
+            return;
+        }
+        CallerInfo.Caller c = CallerInfo.find();
+        String key = switch (result) {
+            case ALLOW -> "battlecorrection.trace.step.crit_allow";
+            case DENY -> "battlecorrection.trace.step.crit_deny";
+            default -> "battlecorrection.trace.step.crit_default";
+        };
+        CTX.get().critChanges.add(new TraceStep(TraceStep.Kind.INFO, c.owner().name(), Component.translatable(key), 0F, 0F,
+                List.of(Component.literal(c.where()))));
+    }
+
+    /**
+     * Player.attack / Mob.doHurtTarget 开头记下目标，后面改参数的探针拿不到调用对象
+     */
+    public static void attackStart(@Nullable Entity target) {
+        CTX.get().attackTarget = target;
+    }
+
+    /**
+     * Player.attack 里主击调用 hurt 之前：把攻击力拆开
+     */
+    public static void playerAttack(@Nonnull Player player, float amount) {
+        Ctx ctx = CTX.get();
+        Entity target = ctx.attackTarget;
+        ctx.attackTarget = null;
+        ctx.lastMainHit = amount;
+        List<TraceStep> crit = ctx.crit;
+        TraceStep critStep = ctx.critStep;
+        float critMod = ctx.critMod;
+        ctx.crit = null;
+        ctx.critStep = null;
+        if (player.level().isClientSide || !(target instanceof LivingEntity living) || !(isSubject(player) || isSubject(living))) {
+            return;
+        }
+        List<TraceStep> steps = new ArrayList<>(TraceMath.attributeSteps(player, Attributes.ATTACK_DAMAGE,
+                Component.translatable("battlecorrection.trace.step.base_attack")));
+        float f = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
+        float last = steps.isEmpty() ? 0F : steps.get(steps.size() - 1).after();
+        if (!TraceMath.close(last, f)) {
+            steps.add(new TraceStep(TraceStep.Kind.UNKNOWN, unknown(),
+                    Component.translatable("battlecorrection.trace.step.attribute_mismatch"), last, f, List.of()));
+        }
+        float f2 = player.getAttackStrengthScale(0.5F);
+        float charged = f * (0.2F + f2 * f2 * 0.8F);
+        if (charged != f) {
+            steps.add(new TraceStep(TraceStep.Kind.ATTACKER, vanilla(),
+                    Component.translatable("battlecorrection.trace.step.charge", TraceMath.fmt(f2 * 100F)), f, charged,
+                    List.of(Component.translatable("battlecorrection.trace.hover.charge"))));
+        }
+        float v = charged;
+        if (crit != null) {
+            for (TraceStep s : crit) {
+                // 没暴击时倍率改了也不起作用（本模组自己就会按配置改倍率），不列出来
+                if (critStep == null && s.what().getContents() instanceof TranslatableContents tc
+                        && tc.getKey().equals("battlecorrection.trace.step.crit_modifier")) {
+                    continue;
+                }
+                steps.add(new TraceStep(s.kind(), s.who(), s.what(), v, v, s.hover()));
+            }
+        }
+        if (critStep != null) {
+            float after = v * critMod;
+            steps.add(new TraceStep(critStep.kind(), critStep.who(), critStep.what(), v, after, critStep.hover()));
+            v = after;
+        }
+        MobType type = living.getMobType();
+        ItemStack weapon = player.getMainHandItem();
+        float bonus = EnchantmentHelper.getDamageBonus(weapon, type) * f2;
+        if (bonus != 0F) {
+            List<Component> hover = new ArrayList<>(TraceMath.enchantBonusLines(weapon, type));
+            hover.add(Component.translatable("battlecorrection.trace.hover.enchant_charge"));
+            steps.add(new TraceStep(TraceStep.Kind.ATTACKER, vanilla(),
+                    Component.translatable("battlecorrection.trace.step.enchant", weapon.getHoverName()), v, v + bonus, hover));
+            v += bonus;
+        }
+        if (!TraceMath.close(v, amount)) {
+            steps.add(suspectStep(v, amount, Component.translatable("battlecorrection.trace.stage.attack"),
+                    MixinSuspects.find(living.getClass(), player.getClass(), List.of(MixinSuspects.Query.any(Spot.ATTACK))), List.of()));
+        }
+        ctx.upstream = new Upstream(target, amount, steps);
+    }
+
+    public static void playerSweep(@Nonnull Player player, float amount) {
+        if (player.level().isClientSide || !isSubject(player)) {
+            return;
+        }
+        Ctx ctx = CTX.get();
+        // 比例按横扫之刃等级自己算：getSweepingDamageRatio 的返回值可能被改过（Enigmatic Addons 雷鸣卷轴）
+        int level = EnchantmentHelper.getEnchantmentLevel(Enchantments.SWEEPING_EDGE, player);
+        float ratio = level > 0 ? SweepingEdgeEnchantment.getSweepingDamageRatio(level) : 0F;
+        float exp = 1.0F + ratio * ctx.lastMainHit;
+        List<TraceStep> steps = new ArrayList<>();
+        steps.add(new TraceStep(TraceStep.Kind.ATTACKER, vanilla(),
+                Component.translatable("battlecorrection.trace.step.sweep", TraceMath.fmt(ctx.lastMainHit), TraceMath.fmt(ratio)),
+                0F, exp, List.of()));
+        float actualRatio = EnchantmentHelper.getSweepingDamageRatio(player);
+        if (!TraceMath.close(actualRatio, ratio)) {
+            float changed = 1.0F + actualRatio * ctx.lastMainHit;
+            steps.add(suspectStep(exp, changed, Component.translatable("battlecorrection.trace.stage.sweep"),
+                    MixinSuspects.find(player.getClass(), player.getClass(),
+                            List.of(new MixinSuspects.Query(Spot.ATTACK, NONE, MixinSuspects.Kind.CHANGING))),
+                    List.of(Component.translatable("battlecorrection.trace.hover.sweep_ratio", TraceMath.fmt(ratio),
+                            TraceMath.fmt(actualRatio)))));
+            exp = changed;
+        }
+        if (!TraceMath.close(exp, amount)) {
+            steps.add(suspectStep(exp, amount, Component.translatable("battlecorrection.trace.stage.sweep"),
+                    MixinSuspects.find(player.getClass(), player.getClass(), List.of(MixinSuspects.Query.any(Spot.ATTACK))), List.of()));
+        }
+        // 横扫拿不到被打的是谁，挂到紧接着的那次 hurt 上
+        ctx.upstream = new Upstream(null, amount, steps);
+    }
+
+    public static void mobAttack(@Nonnull Mob mob, float amount) {
+        Entity target = CTX.get().attackTarget;
+        CTX.get().attackTarget = null;
+        if (mob.level().isClientSide || !(target instanceof LivingEntity living) || !isSubject(living)) {
+            return;
+        }
+        List<TraceStep> steps = new ArrayList<>(TraceMath.attributeSteps(mob, Attributes.ATTACK_DAMAGE,
+                Component.translatable("battlecorrection.trace.step.base_attack")));
+        float v = (float) mob.getAttributeValue(Attributes.ATTACK_DAMAGE);
+        float last = steps.isEmpty() ? 0F : steps.get(steps.size() - 1).after();
+        if (!TraceMath.close(last, v)) {
+            steps.add(new TraceStep(TraceStep.Kind.UNKNOWN, unknown(),
+                    Component.translatable("battlecorrection.trace.step.attribute_mismatch"), last, v, List.of()));
+        }
+        ItemStack weapon = mob.getMainHandItem();
+        float bonus = EnchantmentHelper.getDamageBonus(weapon, living.getMobType());
+        if (bonus != 0F) {
+            steps.add(new TraceStep(TraceStep.Kind.ATTACKER, vanilla(),
+                    Component.translatable("battlecorrection.trace.step.enchant", weapon.getHoverName()), v, v + bonus,
+                    TraceMath.enchantBonusLines(weapon, living.getMobType())));
+            v += bonus;
+        }
+        if (!TraceMath.close(v, amount)) {
+            steps.add(suspectStep(v, amount, Component.translatable("battlecorrection.trace.stage.mob_attack"),
+                    MixinSuspects.find(living.getClass(), mob.getClass(), List.of(MixinSuspects.Query.any(Spot.MOB_ATTACK))), List.of()));
+        }
+        CTX.get().upstream = new Upstream(target, amount, steps);
+    }
+
+    // ---------------------------------------------------------------- 公共小件
+
+    @Nullable
+    private static Frame frame(@Nullable LivingEntity victim) {
+        if (victim == null) {
+            return null;
+        }
+        for (Frame f : CTX.get().stack) {
+            if (f.victim == victim) {
+                return f.rec != null ? f : null;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private static Frame topTracked() {
+        Frame f = CTX.get().stack.peek();
+        return f != null && f.rec != null ? f : null;
+    }
+
+    @Nullable
+    private static CancelMark lastCancel(@Nonnull Frame f, @Nonnull Stage stage) {
+        CancelMark last = null;
+        for (CancelMark m : f.cancels) {
+            if (m.stage == stage) {
+                last = m;
+            }
+        }
+        return last;
+    }
+
+    private static void step(@Nonnull Frame f, @Nonnull TraceStep.Kind kind, @Nonnull Component who, @Nonnull Component what,
+                             float after, @Nonnull List<Component> hover) {
+        step(f, kind, who, what, f.cur, after, hover);
+    }
+
+    private static void step(@Nonnull Frame f, @Nonnull TraceStep.Kind kind, @Nonnull Component who, @Nonnull Component what,
+                             float before, float after, @Nonnull List<Component> hover) {
+        TraceRecord r = f.rec;
+        if (r == null) {
+            return;
+        }
+        if (r.steps.size() < TraceRecord.MAX_STEPS) {
+            r.steps.add(new TraceStep(kind, who, what, before, after, hover));
+        }
+        f.cur = after;
+    }
+
+    /**
+     * 能读到真实数值的地方：和推算值对不上就补一行，按这一段的注入者归因
+     */
+    private static void checkpoint(@Nonnull Frame f, float actual, @Nonnull Point point) {
+        Point from = f.lastPoint;
+        boolean forward = point.ordinal() > from.ordinal();
+        if (forward) {
+            f.lastPoint = point;
+        }
+        if (TraceMath.close(f.cur, actual)) {
+            f.cur = actual;
+            return;
+        }
+        List<MixinSuspects.Query> queries = new ArrayList<>();
+        if (forward) {
+            Point[] all = Point.values();
+            for (int i = from.ordinal() + 1; i < point.ordinal(); i++) {
+                skippedQueries(all[i], i - 1 == from.ordinal(), queries);
+            }
+        }
+        reachedQueries(point, queries);
+        Entity attacker = f.source.getEntity();
+        List<MixinSuspects.Hit> hits = MixinSuspects.find(f.victim.getClass(), attacker != null ? attacker.getClass() : null, queries);
+        TraceStep st = suspectStep(f.cur, actual, Component.translatable("battlecorrection.trace.stage." + point.stage), hits, List.of());
+        if (f.rec != null && f.rec.steps.size() < TraceRecord.MAX_STEPS) {
+            f.rec.steps.add(st);
+        }
+        f.cur = actual;
+    }
+
+    private static final Set<MixinSuspects.Kind> NONE = Set.of();
+
+    private static void reachedQueries(@Nonnull Point p, @Nonnull List<MixinSuspects.Query> out) {
+        for (Spot spot : p.gap) {
+            out.add(switch (p.type) {
+                // 走到了这个点，说明这一段的主方法既没在开头被取消、也还没返回，能改数的只剩方法体里的注入
+                case NORMAL, EARLY -> new MixinSuspects.Query(spot, Set.of(MixinSuspects.Kind.BODY), MixinSuspects.Kind.CHANGING);
+                case LATE -> new MixinSuspects.Query(spot, Set.of(MixinSuspects.Kind.RETURN_MODIFY), NONE);
+            });
+        }
+    }
+
+    /**
+     * 没走到的检查点：EARLY 没走到说明主方法在开头被取消了；LATE 没走到（而它前面的 EARLY 走到了）说明有人在 RETURN 处取消换了返回值
+     */
+    private static void skippedQueries(@Nonnull Point p, boolean previousReached, @Nonnull List<MixinSuspects.Query> out) {
+        for (Spot spot : p.gap) {
+            switch (p.type) {
+                case NORMAL -> out.add(MixinSuspects.Query.any(spot));
+                case EARLY -> out.add(new MixinSuspects.Query(spot, Set.of(MixinSuspects.Kind.HEAD_CANCEL), NONE));
+                case LATE -> {
+                    if (previousReached) {
+                        out.add(new MixinSuspects.Query(spot, Set.of(MixinSuspects.Kind.RETURN_CANCEL), NONE));
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * 原版规则解释不了的差额：这一段只有一个模组注入过，就直接记在它头上；有几个就并列，写明分不出各改多少
+     */
+    @Nonnull
+    private static TraceStep suspectStep(float before, float after, @Nonnull Component stage, @Nonnull List<MixinSuspects.Hit> hits,
+                                         @Nonnull List<Component> extra) {
+        List<Component> hover = new ArrayList<>();
+        hover.add(Component.translatable("battlecorrection.trace.hover.unknown", TraceMath.fmt(before), TraceMath.fmt(after)));
+        hover.addAll(extra);
+        Map<String, Set<Spot>> byMod = byMod(hits);
+        if (byMod.size() == 1) {
+            Map.Entry<String, Set<Spot>> only = byMod.entrySet().iterator().next();
+            hover.add(Component.translatable("battlecorrection.trace.hover.suspect_one"));
+            hover.addAll(MixinSuspects.describe(hits));
+            return new TraceStep(TraceStep.Kind.MOD, Component.literal(only.getKey()),
+                    Component.translatable("battlecorrection.trace.step.suspect_one", joinSpots(only.getValue())), before, after, hover);
+        }
+        hover.addAll(MixinSuspects.describe(hits));
+        if (byMod.isEmpty()) {
+            return new TraceStep(TraceStep.Kind.UNKNOWN, unknown(),
+                    Component.translatable("battlecorrection.trace.step.unknown", stage), before, after, hover);
+        }
+        return new TraceStep(TraceStep.Kind.UNKNOWN, whoOf(byMod),
+                Component.translatable("battlecorrection.trace.step.suspect_many", stage), before, after, hover);
+    }
+
+    @Nonnull
+    private static Component joinSpots(@Nonnull Set<Spot> spots) {
+        MutableComponent out = Component.empty();
+        boolean first = true;
+        for (Spot sp : spots) {
+            if (!first) {
+                out.append(Component.translatable("battlecorrection.trace.list_sep"));
+            }
+            out.append(sp.label());
+            first = false;
+        }
+        return out;
+    }
+
+    @Nonnull
+    private static Component vanilla() {
+        return Component.translatable("battlecorrection.trace.who.vanilla");
+    }
+
+    @Nonnull
+    private static Component unknown() {
+        return Component.translatable("battlecorrection.trace.who.unknown");
+    }
+
+    private static float lastHurt(@Nonnull LivingEntity e) {
+        try {
+            return ((LivingEntityTraceAccessor) e).battlecorrection$getLastHurt();
+        } catch (Throwable t) {
+            return 0F;
+        }
+    }
+
+    private static boolean classExists(@Nonnull String name) {
+        try {
+            Class.forName(name, false, DamageTracer.class.getClassLoader());
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    // ---------------------------------------------------------------- 下发
+
+    private static void send(@Nonnull TraceRecord r, @Nonnull LivingEntity victim, @Nonnull DamageSource src) {
+        Consumer<TraceRecord> s = sink;
+        if (s != null) {
+            s.accept(r);
+        }
+        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+        if (server == null) {
+            return;
+        }
+        Set<UUID> viewers = new HashSet<>();
+        synchronized (DamageTracer.class) {
+            for (Entity e : new Entity[]{victim, src.getEntity(), src.getDirectEntity()}) {
+                if (e != null) {
+                    Map<UUID, Long> v = WATCHERS.get(e.getUUID());
+                    if (v != null) {
+                        viewers.addAll(v.keySet());
+                    }
+                }
+            }
+        }
+        if (viewers.isEmpty()) {
+            return;
+        }
+        DamageTraceS2CPacket packet = new DamageTraceS2CPacket(r);
+        for (UUID id : viewers) {
+            ServerPlayer p = server.getPlayerList().getPlayer(id);
+            if (p != null) {
+                ModNetwork.sendToPlayer(p, packet);
+            }
+        }
+    }
+
+    @Nonnull
+    public static String damageTypeOf(@Nonnull DamageSource src) {
+        return src.typeHolder().unwrapKey().map(k -> k.location().toString()).orElse(src.getMsgId());
+    }
+}

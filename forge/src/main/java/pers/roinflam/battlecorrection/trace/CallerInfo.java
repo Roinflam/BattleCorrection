@@ -1,0 +1,161 @@
+package pers.roinflam.battlecorrection.trace;
+
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.enchantment.Enchantment;
+
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 从调用栈里找出「是谁调的」：第一个不属于原版 / Forge / 本追踪器的栈帧
+ */
+public final class CallerInfo {
+
+    private static final StackWalker WALKER = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
+    private static final String SELF_PACKAGE = "pers.roinflam.battlecorrection.trace.";
+    private static final String SELF_MIXIN_PACKAGE = "pers.roinflam.battlecorrection.mixin.trace.";
+
+    private static final Map<Class<?>, Optional<Component>> OBJECT_NAMES = new ConcurrentHashMap<>();
+
+    /**
+     * @param owner     所属模组 / 插件
+     * @param className 完整类名（悬停提示里用）
+     * @param method    方法名
+     * @param object    调用者类对应的附魔 / 效果 / 物品名字，找不到为 null
+     */
+    public record Caller(@Nonnull ModNames.Owner owner, @Nonnull String className, @Nonnull String method,
+                         @Nullable Component object) {
+
+        @Nonnull
+        public String where() {
+            return className + "#" + method;
+        }
+    }
+
+    public static final Caller VANILLA = new Caller(ModNames.VANILLA_OWNER, "net.minecraft", "-", null);
+
+    private CallerInfo() {
+    }
+
+    /**
+     * 找第一个模组 / 插件栈帧；全是原版就返回原版里最近的那一帧
+     */
+    @Nonnull
+    public static Caller find() {
+        return WALKER.walk(frames -> {
+            StackWalker.StackFrame firstVanilla = null;
+            for (StackWalker.StackFrame frame : (Iterable<StackWalker.StackFrame>) frames::iterator) {
+                Class<?> c = frame.getDeclaringClass();
+                String name = c.getName();
+                if (name.startsWith(SELF_PACKAGE) || name.startsWith(SELF_MIXIN_PACKAGE)) {
+                    continue;
+                }
+                ModNames.Owner owner = ModNames.ofClass(c);
+                if (owner.vanilla()) {
+                    if (firstVanilla == null && !name.startsWith("java.") && !name.startsWith("jdk.")
+                            && !name.startsWith("net.minecraftforge.eventbus")) {
+                        firstVanilla = frame;
+                    }
+                    continue;
+                }
+                return new Caller(owner, name, frame.getMethodName(), objectName(c));
+            }
+            if (firstVanilla != null) {
+                return new Caller(ModNames.VANILLA_OWNER, firstVanilla.getClassName(), firstVanilla.getMethodName(), null);
+            }
+            return VANILLA;
+        });
+    }
+
+    /**
+     * setHealth 的直接调用方：owner 不为 null 是模组 / 插件自己的类调的；为 null 时 handler 表示调用方是并进原版类的 mixin 方法
+     */
+    public record Direct(@Nullable ModNames.Owner owner, boolean handler) {
+    }
+
+    @Nonnull
+    public static Direct setHealthCaller() {
+        return WALKER.walk(frames -> {
+            boolean afterSet = false;
+            for (StackWalker.StackFrame frame : (Iterable<StackWalker.StackFrame>) frames::iterator) {
+                String m = frame.getMethodName();
+                if (!afterSet) {
+                    afterSet = m.equals("setHealth") || m.equals("m_21153_");
+                    continue;
+                }
+                Class<?> c = frame.getDeclaringClass();
+                ModNames.Owner owner = ModNames.ofClass(c);
+                if (!owner.vanilla() && !c.getName().startsWith(SELF_PACKAGE)) {
+                    return new Direct(owner, false);
+                }
+                return new Direct(null, m.indexOf('$') >= 0);
+            }
+            return new Direct(null, false);
+        });
+    }
+
+    /**
+     * 受击实体自己覆写了 hurt、在 super.hurt 之前改了数值：找栈上那一帧
+     */
+    @Nullable
+    public static Caller findHurtOverride(@Nonnull LivingEntity victim) {
+        Class<?> victimClass = victim.getClass();
+        return WALKER.walk(frames -> {
+            for (StackWalker.StackFrame frame : (Iterable<StackWalker.StackFrame>) frames::iterator) {
+                Class<?> c = frame.getDeclaringClass();
+                String m = frame.getMethodName();
+                if (!(m.equals("hurt") || m.equals("m_6469_")) || !LivingEntity.class.isAssignableFrom(c)
+                        || !c.isAssignableFrom(victimClass)) {
+                    continue;
+                }
+                ModNames.Owner owner = ModNames.ofClass(c);
+                if (!owner.vanilla()) {
+                    return new Caller(owner, c.getName(), m, null);
+                }
+            }
+            return null;
+        });
+    }
+
+    /**
+     * 监听器写在附魔 / 效果 / 物品类里时，拿它的名字给玩家看
+     */
+    @Nullable
+    private static Component objectName(@Nonnull Class<?> c) {
+        return OBJECT_NAMES.computeIfAbsent(c, CallerInfo::lookupObject).orElse(null);
+    }
+
+    @Nonnull
+    private static Optional<Component> lookupObject(@Nonnull Class<?> c) {
+        try {
+            if (Enchantment.class.isAssignableFrom(c)) {
+                for (Enchantment e : BuiltInRegistries.ENCHANTMENT) {
+                    if (e.getClass() == c) {
+                        return Optional.of(Component.translatable(e.getDescriptionId()));
+                    }
+                }
+            } else if (MobEffect.class.isAssignableFrom(c)) {
+                for (MobEffect e : BuiltInRegistries.MOB_EFFECT) {
+                    if (e.getClass() == c) {
+                        return Optional.of(e.getDisplayName());
+                    }
+                }
+            } else if (Item.class.isAssignableFrom(c)) {
+                for (Item i : BuiltInRegistries.ITEM) {
+                    if (i.getClass() == c) {
+                        return Optional.of(Component.translatable(i.getDescriptionId()));
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return Optional.empty();
+    }
+}

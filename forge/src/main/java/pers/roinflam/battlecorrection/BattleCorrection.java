@@ -19,6 +19,7 @@ import pers.roinflam.battlecorrection.compat.DevCurioSlotsCondition;
 import pers.roinflam.battlecorrection.config.ClothConfigScreen;
 import pers.roinflam.battlecorrection.config.ConfigAttribute;
 import pers.roinflam.battlecorrection.config.ConfigBattle;
+import pers.roinflam.battlecorrection.config.ConfigTraceHud;
 import pers.roinflam.battlecorrection.init.ModAttributes;
 import pers.roinflam.battlecorrection.init.ModCreativeTabs;
 import pers.roinflam.battlecorrection.init.ModItems;
@@ -59,6 +60,7 @@ public class BattleCorrection {
         // 注册配置
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, ConfigBattle.SPEC, "battlecorrection-battle.toml");
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, ConfigAttribute.SPEC, "battlecorrection-attribute.toml");
+        ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, ConfigTraceHud.SPEC, "battlecorrection-client.toml");
 
         // 注册配置屏幕
         ModLoadingContext.get().registerExtensionPoint(

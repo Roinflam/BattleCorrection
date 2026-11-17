@@ -10,6 +10,8 @@ import pers.roinflam.battlecorrection.network.packet.ApplyItemEditC2SPacket;
 import pers.roinflam.battlecorrection.network.packet.ApplyNbtEditC2SPacket;
 import pers.roinflam.battlecorrection.network.packet.ChunkedC2SPacket;
 import pers.roinflam.battlecorrection.network.packet.ChunkedS2CPacket;
+import pers.roinflam.battlecorrection.network.packet.DamageTraceS2CPacket;
+import pers.roinflam.battlecorrection.network.packet.DamageTraceStateS2CPacket;
 import pers.roinflam.battlecorrection.network.packet.OpenItemEditorS2CPacket;
 import pers.roinflam.battlecorrection.network.packet.OpenNbtEditorS2CPacket;
 import pers.roinflam.battlecorrection.network.packet.RequestNbtEditC2SPacket;
@@ -25,14 +27,15 @@ import javax.annotation.Nonnull;
  * Forge 的 SimpleChannel：每种包一个类，注册时给编码、解码、处理三个方法。
  * 协议版本号两端必须一致，改了包的字段就把版本号加一，免得新旧版本互相解析出乱数据。
  * <p>
- * 目前只有物品编辑器用：服务端 → 客户端"打开编辑器"，客户端 → 服务端"保存修改"、"设置自己的饰品栏数量"。
+ * 物品编辑器：服务端 → 客户端"打开编辑器"，客户端 → 服务端"保存修改"、"设置自己的饰品栏数量"。
+ * 伤害追踪：服务端 → 客户端的流水和追踪状态。
  */
 public final class ModNetwork {
 
     /**
      * 协议版本，包格式变化时递增
      */
-    private static final String PROTOCOL_VERSION = "6";
+    private static final String PROTOCOL_VERSION = "7";
 
     /**
      * 通道实例
@@ -86,6 +89,18 @@ public final class ModNetwork {
                 .encoder(ChunkedS2CPacket::encode)
                 .decoder(ChunkedS2CPacket::decode)
                 .consumerMainThread(ChunkedS2CPacket::handle)
+                .add();
+
+        // 伤害追踪：流水和状态，都是服务端发给客户端
+        CHANNEL.messageBuilder(DamageTraceS2CPacket.class, nextId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(DamageTraceS2CPacket::encode)
+                .decoder(DamageTraceS2CPacket::decode)
+                .consumerMainThread(DamageTraceS2CPacket::handle)
+                .add();
+        CHANNEL.messageBuilder(DamageTraceStateS2CPacket.class, nextId++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(DamageTraceStateS2CPacket::encode)
+                .decoder(DamageTraceStateS2CPacket::decode)
+                .consumerMainThread(DamageTraceStateS2CPacket::handle)
                 .add();
 
         LogUtil.info("网络通道注册完成，共 " + nextId + " 种网络包");

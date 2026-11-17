@@ -1,0 +1,69 @@
+package pers.roinflam.battlecorrection.config;
+
+import net.minecraftforge.common.ForgeConfigSpec;
+
+/**
+ * 伤害追踪小面板的显示设置，只在客户端生效（battlecorrection-client.toml）
+ */
+public class ConfigTraceHud {
+
+    public enum Anchor {
+        TOP_LEFT, MIDDLE_LEFT, TOP_RIGHT, MIDDLE_RIGHT
+    }
+
+    public static final ForgeConfigSpec SPEC;
+
+    public static final ForgeConfigSpec.BooleanValue ENABLED;
+    public static final ForgeConfigSpec.EnumValue<Anchor> ANCHOR;
+    public static final ForgeConfigSpec.IntValue LINES;
+    public static final ForgeConfigSpec.IntValue OFFSET_X;
+    public static final ForgeConfigSpec.IntValue OFFSET_Y;
+
+    static {
+        ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
+
+        builder.comment(
+                "===============================================================",
+                "Damage Trace Panel - 伤害追踪面板",
+                "==============================================================="
+        ).push("damageTracePanel");
+
+        ENABLED = builder
+                .comment(
+                        "[EN] Show the damage trace panel while tracing is on",
+                        "[中文] 开启伤害追踪时显示屏幕侧边的小面板"
+                )
+                .define("enabled", true);
+
+        ANCHOR = builder
+                .comment(
+                        "[EN] Screen position of the panel: TOP_LEFT, MIDDLE_LEFT, TOP_RIGHT, MIDDLE_RIGHT",
+                        "[中文] 面板位置：TOP_LEFT 左上、MIDDLE_LEFT 左侧居中、TOP_RIGHT 右上、MIDDLE_RIGHT 右侧居中"
+                )
+                .defineEnum("anchor", Anchor.MIDDLE_RIGHT);
+
+        LINES = builder
+                .comment(
+                        "[EN] How many recent hits the panel lists",
+                        "[中文] 面板列出最近几次伤害"
+                )
+                .defineInRange("lines", 5, 1, 10);
+
+        OFFSET_X = builder
+                .comment(
+                        "[EN] Horizontal offset from the anchored edge, in GUI pixels (positive moves toward the screen center)",
+                        "[中文] 距所在边缘的水平偏移（界面像素，正数向屏幕中间移动）"
+                )
+                .defineInRange("offsetX", 4, 0, 1000);
+
+        OFFSET_Y = builder
+                .comment(
+                        "[EN] Vertical offset in GUI pixels (positive moves down)",
+                        "[中文] 垂直偏移（界面像素，正数向下移动）"
+                )
+                .defineInRange("offsetY", 0, -1000, 1000);
+
+        builder.pop();
+        SPEC = builder.build();
+    }
+}

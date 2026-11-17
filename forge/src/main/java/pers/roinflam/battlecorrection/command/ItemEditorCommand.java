@@ -25,8 +25,9 @@ import javax.annotation.Nonnull;
  * </pre>
  * 服务端校验通过后给客户端发一个"打开编辑器"的包，界面在客户端开；保存时客户端再发回来，服务端再校验一次。
  * <p>
- * 根节点 {@code battlecorrection} 和 {@link CurioMarkCommand} 共用：Brigadier 会把同名的字面量节点合并，
- * 两边各注册自己的子命令即可。
+ * 根节点 {@code battlecorrection} 和 {@link CurioMarkCommand}、{@link DamageTraceCommand} 共用：Brigadier 会把同名的字面量节点合并，
+ * 两边各注册自己的子命令即可。权限挂在各自的子节点上：合并时根节点只保留第一次注册的 requires，
+ * 挂在根上会把普通玩家能用的伤害追踪一起拦掉。
  */
 public final class ItemEditorCommand {
 
@@ -40,8 +41,8 @@ public final class ItemEditorCommand {
      */
     public static void register(@Nonnull CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("battlecorrection")
-                .requires(source -> source.hasPermission(ItemEditorAccess.PERMISSION_LEVEL))
                 .then(Commands.literal("edit")
+                        .requires(source -> source.hasPermission(ItemEditorAccess.PERMISSION_LEVEL))
                         .executes(context -> open(context, EditorPage.NAME))
                         .then(Commands.literal("snbt")
                                 .executes(context -> open(context, EditorPage.RAW)))

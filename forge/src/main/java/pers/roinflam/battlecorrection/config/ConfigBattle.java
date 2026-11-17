@@ -82,6 +82,9 @@ public class ConfigBattle {
     // 调试
     public static final ForgeConfigSpec.BooleanValue ENABLE_DETAILED_LOGGING;
 
+    public static final ForgeConfigSpec.BooleanValue DAMAGE_TRACE_OP_ONLY;
+    public static final ForgeConfigSpec.IntValue DAMAGE_TRACE_MAX_MINUTES;
+
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
 
@@ -452,6 +455,31 @@ public class ConfigBattle {
                         "[中文] 精确不算魔法的伤害类型 id（优先级最高，压过其他所有规则）"
                 )
                 .defineList("magicDamageTypeBlacklist", DEFAULT_MAGIC_DAMAGE_TYPE_BLACKLIST, o -> o instanceof String);
+
+        builder.pop();
+
+        // 伤害追踪
+        builder.comment(
+                "===============================================================",
+                "Damage Trace - 伤害追踪（/battlecorrection damage）",
+                "==============================================================="
+        ).push("damageTrace");
+
+        DAMAGE_TRACE_OP_ONLY = builder
+                .comment(
+                        "[EN] Only operators (level 2) may use damage tracing",
+                        "     false = every player can trace their own damage and other players' damage (default)",
+                        "[中文] 只允许 OP（2 级）使用伤害追踪",
+                        "     false = 所有玩家都能追踪自己和其他玩家的伤害（默认）"
+                )
+                .define("damageTraceOpOnly", false);
+
+        DAMAGE_TRACE_MAX_MINUTES = builder
+                .comment(
+                        "[EN] Tracing switches itself off after this many minutes (also the upper limit a player can request)",
+                        "[中文] 追踪开启多少分钟后自动关闭（也是玩家能指定的最长时间）"
+                )
+                .defineInRange("damageTraceMaxMinutes", 10, 1, 120);
 
         builder.pop();
 

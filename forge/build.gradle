@@ -5,6 +5,7 @@ plugins {
 loom {
     forge {
         mixinConfig "${rootProject.mod_id}.mixins.json"
+        mixinConfig "${rootProject.mod_id}.trace.mixins.json"
     }
 }
 

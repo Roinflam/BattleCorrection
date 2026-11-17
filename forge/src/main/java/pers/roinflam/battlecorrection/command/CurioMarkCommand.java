@@ -81,8 +81,8 @@ public final class CurioMarkCommand {
      */
     public static void register(@Nonnull CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("battlecorrection")
-                .requires(source -> source.hasPermission(PERMISSION_LEVEL))
                 .then(Commands.literal("curio")
+                        .requires(source -> source.hasPermission(PERMISSION_LEVEL))
                         .then(Commands.literal("add")
                                 .then(Commands.argument(ARG_SLOT, StringArgumentType.word())
                                         .suggests((context, builder) -> suggestAllSlots(builder))
