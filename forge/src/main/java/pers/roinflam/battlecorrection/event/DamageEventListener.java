@@ -12,7 +12,10 @@ import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraft.network.chat.Component;
 import pers.roinflam.battlecorrection.config.ConfigBattle;
+import pers.roinflam.battlecorrection.trace.DamageTracer;
+import pers.roinflam.battlecorrection.trace.TraceMath;
 import pers.roinflam.battlecorrection.utils.LogUtil;
 import pers.roinflam.battlecorrection.utils.Reference;
 import pers.roinflam.battlecorrection.utils.util.EntityLivingUtil;
@@ -20,6 +23,7 @@ import pers.roinflam.battlecorrection.utils.util.MagicDamageClassifier;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
+import java.util.List;
 
 /**
  * 伤害事件监听器
@@ -71,6 +75,10 @@ public class DamageEventListener {
 
         float originalDamage = evt.getAmount();
         float newDamage = originalDamage * modifier;
+        if (DamageTracer.active) {
+            DamageTracer.note(evt.getEntity(), Component.translatable("battlecorrection.trace.subj.combo_correction",
+                    TraceMath.fmt(attackStrength * 100F)), modifier, List.of(Component.translatable("config.battlecorrection.comboCorrection")));
+        }
         evt.setAmount(newDamage);
 
         if (LogUtil.isDetailed()) {
@@ -123,21 +131,25 @@ public class DamageEventListener {
 
         // 魔法判定（见 MagicDamageClassifier：原版规则 + 第三方规则）；魔法是独立层，不影响下面的基础层判定
         boolean isMagicDamage = MagicDamageClassifier.isMagic(damageSource);
+        LivingEntity victim = evt.getEntity();
 
         // 基础层：按投递方式判定近战 / 箭矢 / 弹射物，魔法与否都照常生效
         if (immediateSource instanceof Player) {
             // 玩家近战攻击（含玩家亲手打出的射线/触碰法术）
             float multiplier = ConfigBattle.PLAYER_MELEE_ATTACK.get().floatValue();
+            DamageTracer.noteConfig(victim, "playerMeleeAttack", multiplier);
             finalDamage *= multiplier;
             appendReason(modificationReason, "玩家近战倍率", multiplier);
         } else if (!immediateSource.equals(trueSource) && trueSource instanceof Player) {
             // 玩家远程攻击（含法术弹射物）
             if (immediateSource instanceof AbstractArrow) {
                 float multiplier = ConfigBattle.PLAYER_ARROW_ATTACK.get().floatValue();
+                DamageTracer.noteConfig(victim, "playerArrowAttack", multiplier);
                 finalDamage *= multiplier;
                 appendReason(modificationReason, "玩家箭矢倍率", multiplier);
             } else if (immediateSource instanceof Projectile) {
                 float multiplier = ConfigBattle.PLAYER_PROJECTILE_ATTACK.get().floatValue();
+                DamageTracer.noteConfig(victim, "playerProjectileAttack", multiplier);
                 finalDamage *= multiplier;
                 appendReason(modificationReason, "玩家弹射物倍率", multiplier);
             }
@@ -146,6 +158,7 @@ public class DamageEventListener {
         // 魔法层：在基础层之上独立叠乘
         if ((immediateSource instanceof Player || trueSource instanceof Player) && isMagicDamage) {
             float multiplier = ConfigBattle.PLAYER_MAGIC_ATTACK.get().floatValue();
+            DamageTracer.noteConfig(victim, "playerMagicAttack", multiplier);
             finalDamage *= multiplier;
             appendReason(modificationReason, "玩家魔法倍率", multiplier);
         }
@@ -160,6 +173,10 @@ public class DamageEventListener {
                 float decayCap = hungerDecayLimit > 0 ? hungerDecayLimit : 1.0F;
                 float hungerPenalty = (20 - foodLevel) * hungerDecay;
                 float hungerMultiplier = 1 - Math.min(hungerPenalty, decayCap);
+                if (DamageTracer.active && hungerMultiplier != 1F) {
+                    DamageTracer.note(victim, Component.translatable("battlecorrection.trace.subj.hunger_decay", foodLevel), hungerMultiplier,
+                            List.of(Component.translatable("config.battlecorrection.hungerDamageDecay")));
+                }
                 finalDamage *= hungerMultiplier;
 
                 if (modificationReason != null && hungerMultiplier < 1) {
@@ -173,26 +190,33 @@ public class DamageEventListener {
         if (evt.getEntity() instanceof Player) {
             if (immediateSource.equals(trueSource)) {
                 float multiplier = ConfigBattle.PLAYER_SUFFERS_MELEE.get().floatValue();
+                DamageTracer.noteConfig(victim, "playerSuffersMelee", multiplier);
                 finalDamage *= multiplier;
                 appendReason(modificationReason, "玩家承受近战倍率", multiplier);
             } else {
                 if (immediateSource instanceof AbstractArrow) {
                     float multiplier = ConfigBattle.PLAYER_SUFFERS_ARROW.get().floatValue();
+                    DamageTracer.noteConfig(victim, "playerSuffersArrow", multiplier);
                     finalDamage *= multiplier;
                     appendReason(modificationReason, "玩家承受箭矢倍率", multiplier);
                 } else if (immediateSource instanceof Projectile) {
                     float multiplier = ConfigBattle.PLAYER_SUFFERS_PROJECTILE.get().floatValue();
+                    DamageTracer.noteConfig(victim, "playerSuffersProjectile", multiplier);
                     finalDamage *= multiplier;
                     appendReason(modificationReason, "玩家承受弹射物倍率", multiplier);
                 }
             }
             if (isMagicDamage) {
                 float multiplier = ConfigBattle.PLAYER_SUFFERS_MAGIC.get().floatValue();
+                DamageTracer.noteConfig(victim, "playerSuffersMagic", multiplier);
                 finalDamage *= multiplier;
                 appendReason(modificationReason, "玩家承受魔法倍率", multiplier);
             }
         }
 
+        if (finalDamage == originalDamage && DamageTracer.active) {
+            DamageTracer.dropNotes(victim);
+        }
         if (finalDamage != originalDamage) {
             evt.setAmount(finalDamage);
             if (modificationReason != null) {
@@ -247,6 +271,27 @@ public class DamageEventListener {
         float newDamage = Math.max(originalDamage * multiplier, floor);
         if (newDamage == originalDamage) {
             return;
+        }
+        if (DamageTracer.active) {
+            LivingEntity victim = evt.getEntity();
+            DamageTracer.noteConfig(victim, "playerSuffersEnvironment", ConfigBattle.PLAYER_SUFFERS_ENVIRONMENT.get().floatValue());
+            String[] keys = {"playerSuffersFall", "playerSuffersFire", "playerSuffersDrowning", "playerSuffersFreezing", "playerSuffersExplosion"};
+            boolean[] hit = {source.is(DamageTypeTags.IS_FALL), source.is(DamageTypeTags.IS_FIRE), source.is(DamageTypeTags.IS_DROWNING),
+                    source.is(DamageTypeTags.IS_FREEZING), source.is(DamageTypeTags.IS_EXPLOSION)};
+            float[] values = {ConfigBattle.PLAYER_SUFFERS_FALL.get().floatValue(), ConfigBattle.PLAYER_SUFFERS_FIRE.get().floatValue(),
+                    ConfigBattle.PLAYER_SUFFERS_DROWNING.get().floatValue(), ConfigBattle.PLAYER_SUFFERS_FREEZING.get().floatValue(),
+                    ConfigBattle.PLAYER_SUFFERS_EXPLOSION.get().floatValue()};
+            for (int i = 0; i < keys.length; i++) {
+                if (hit[i]) {
+                    DamageTracer.noteConfig(victim, keys[i], values[i]);
+                }
+            }
+            if (newDamage > originalDamage * multiplier) {
+                DamageTracer.noteSet(victim, Component.translatable("battlecorrection.trace.subj.env_floor"),
+                        Component.translatable("battlecorrection.trace.step.env_floor", TraceMath.fmt(newDamage)), newDamage,
+                        List.of(Component.translatable("config.battlecorrection.playerEnvironmentMinPercent"),
+                                Component.translatable("config.battlecorrection.playerEnvironmentMinFlat")));
+            }
         }
         evt.setAmount(newDamage);
 

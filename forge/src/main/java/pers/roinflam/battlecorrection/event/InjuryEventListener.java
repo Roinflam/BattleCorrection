@@ -14,6 +14,7 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import pers.roinflam.battlecorrection.config.ConfigBattle;
+import pers.roinflam.battlecorrection.trace.DamageTracer;
 import pers.roinflam.battlecorrection.utils.LogUtil;
 import pers.roinflam.battlecorrection.utils.Reference;
 
@@ -141,6 +142,7 @@ public class InjuryEventListener {
         if (newDamage == originalDamage) {
             return;
         }
+        DamageTracer.noteConfig(hurter, hurter.equals(sourceEntity) ? "pvpHurtItself" : "pvp", multiplier);
         evt.setAmount(newDamage);
 
         if (LogUtil.isDetailed()) {

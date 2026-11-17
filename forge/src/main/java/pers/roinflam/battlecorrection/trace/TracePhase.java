@@ -17,6 +17,11 @@ import java.util.Locale;
  */
 public enum TracePhase {
     SOURCE,
+    SLASHBLADE,
+    GUN,
+    SPELL,
+    GUN_ARMOR,
+    SPELL_RESIST,
     PLAYER_ATTACK,
     MOB_ATTACK,
     CRIT_EVENT,

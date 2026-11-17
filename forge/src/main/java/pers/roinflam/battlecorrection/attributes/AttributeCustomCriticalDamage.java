@@ -1,5 +1,6 @@
 package pers.roinflam.battlecorrection.attributes;
 
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -9,12 +10,15 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import pers.roinflam.battlecorrection.config.ConfigAttribute;
 import pers.roinflam.battlecorrection.init.ModAttributes;
+import pers.roinflam.battlecorrection.trace.DamageTracer;
+import pers.roinflam.battlecorrection.trace.TraceMath;
 import pers.roinflam.battlecorrection.utils.LogUtil;
 import pers.roinflam.battlecorrection.utils.Reference;
 import pers.roinflam.battlecorrection.utils.util.AttributesUtil;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
+import java.util.List;
 
 /**
  * 自定义暴击伤害属性
@@ -61,6 +65,10 @@ public class AttributeCustomCriticalDamage {
 
         float originalDamage = evt.getAmount();
         float newDamage = (float) (originalDamage * finalCritDamage);
+        if (DamageTracer.active) {
+            DamageTracer.note(evt.getEntity(), Component.translatable("battlecorrection.trace.subj.bc_crit"), (float) finalCritDamage,
+                    List.of(Component.translatable("battlecorrection.trace.hover.bc_crit", TraceMath.fmt(finalCritDamage), TraceMath.fmt(overflowBonus))));
+        }
         evt.setAmount(newDamage);
 
         if (LogUtil.isDetailed()) {

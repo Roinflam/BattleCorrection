@@ -537,7 +537,8 @@ public class DamageTraceScreen extends Screen {
         if (phase.getContents() instanceof TranslatableContents tc) {
             String k = tc.getKey();
             return k.endsWith(".phase.source") || k.endsWith(".phase.player_attack") || k.endsWith(".phase.mob_attack")
-                    || k.endsWith(".phase.crit_event");
+                    || k.endsWith(".phase.crit_event") || k.endsWith(".phase.slashblade") || k.endsWith(".phase.gun")
+                    || k.endsWith(".phase.spell");
         }
         return false;
     }

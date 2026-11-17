@@ -18,7 +18,14 @@
     "ShieldBlockEventTraceMixin",
     "CriticalHitEventTraceMixin",
     "CraftEventFactoryTraceMixin",
-    "EntityDamageEventTraceMixin"
+    "EntityDamageEventTraceMixin",
+    "compat.SlashBladeAttackHelperMixin",
+    "compat.SlashBladeAttackManagerMixin",
+    "compat.TaczBulletMixin",
+    "compat.TaczHurtEventMixin",
+    "compat.IronsSpellMixin",
+    "compat.IronsDamageMixin",
+    "compat.IronsSpellDamageEventMixin"
   ],
   "injectors": {
     "defaultRequire": 0

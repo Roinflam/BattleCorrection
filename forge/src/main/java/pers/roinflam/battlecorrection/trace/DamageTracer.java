@@ -3,6 +3,7 @@ package pers.roinflam.battlecorrection.trace;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -35,6 +36,8 @@ import net.minecraftforge.event.entity.player.CriticalHitEvent;
 import net.minecraftforge.server.ServerLifecycleHooks;
 import pers.roinflam.battlecorrection.mixin.trace.LivingEntityTraceAccessor;
 import pers.roinflam.battlecorrection.network.ModNetwork;
+import pers.roinflam.battlecorrection.trace.compat.ModTraces;
+import pers.roinflam.battlecorrection.utils.Reference;
 import pers.roinflam.battlecorrection.network.packet.DamageTraceS2CPacket;
 import pers.roinflam.battlecorrection.trace.MixinSuspects.Spot;
 
@@ -192,6 +195,7 @@ public final class DamageTracer {
         final Set<String> plugins = new LinkedHashSet<>();
         final Set<String> pluginPriorities = new LinkedHashSet<>();
         final List<HealthSet> healthSets = new ArrayList<>();
+        final List<Note> notes = new ArrayList<>();
         /**
          * 执行序号，每记一行或占一个位置就往前走；事后补的行按占好的序号插回去
          */
@@ -217,7 +221,33 @@ public final class DamageTracer {
         }
     }
 
-    private record Upstream(Entity target, float amount, List<TraceStep> steps) {
+    private record Upstream(@Nullable Entity target, float amount, List<TraceStep> steps, @Nullable Component source,
+                            @Nullable Component direct) {
+
+        Upstream(@Nullable Entity target, float amount, List<TraceStep> steps) {
+            this(target, amount, steps, null, null);
+        }
+    }
+
+    /**
+     * 别的模组自己算好伤害再调 hurt 时（拔刀剑、枪械、法术）报上来的明细
+     *
+     * @param source 这一击是什么打的，给玩家看的说法
+     * @param direct 直接造成伤害的东西改叫什么（子弹没有语言条目时用枪名），不改为 null
+     * @param amount 明细算到最后的值，和 hurt 收到的值对不上时照常按检查点归因
+     */
+    public record Breakdown(@Nonnull Component source, @Nullable Component direct, float amount, @Nonnull List<TraceStep> steps) {
+    }
+
+    /**
+     * 本模组按配置 / 属性改伤害时先报上来的说法，紧接着的那次 setAmount 按它一条一行地记
+     *
+     * @param factor 乘了多少；NaN 时直接改成 value
+     */
+    private record Note(@Nonnull Component who, @Nullable Component what, float factor, float value, @Nonnull List<Component> hover) {
+    }
+
+    public record Crit(@Nonnull List<TraceStep> changes, @Nullable TraceStep step, float mod) {
     }
 
     private static final class Ctx {
@@ -359,7 +389,16 @@ public final class DamageTracer {
         if (!isTracked(victim, src)) {
             return;
         }
-        begin(ctx, f, amount, up != null && (up.target == victim || up.target == null) ? up : null);
+        if (up != null && up.target != victim && up.target != null) {
+            up = null;
+        }
+        if (up == null) {
+            Breakdown b = ModTraces.describe(src, victim, amount);
+            if (b != null) {
+                up = new Upstream(victim, b.amount(), b.steps(), b.source(), b.direct());
+            }
+        }
+        begin(ctx, f, amount, up);
     }
 
     public static void hurtReturn(@Nonnull LivingEntity victim, boolean result, int layer) {
@@ -387,6 +426,7 @@ public final class DamageTracer {
      */
     public static void tickStart() {
         Ctx ctx = CTX.get();
+        ModTraces.tickStart();
         ctx.upstream = null;
         ctx.crit = null;
         ctx.attackTarget = null;
@@ -425,6 +465,12 @@ public final class DamageTracer {
             r.weapon = living.getMainHandItem().getHoverName().copy();
         }
         r.source = TraceSources.describe(src, attacker, direct, r.weapon);
+        if (up != null && up.source != null) {
+            r.source = up.source;
+        }
+        if (up != null && up.direct != null) {
+            r.direct = up.direct;
+        }
         r.victimMaxHealth = victim.getMaxHealth();
 
         CallerInfo.Caller caller = CallerInfo.find();
@@ -1089,6 +1135,7 @@ public final class DamageTracer {
         }
         checkpoint(f, result, stage == Stage.HURT ? Point.HURT_EVENT_END : Point.DAMAGE_EVENT_END);
         f.curEvent = null;
+        f.notes.clear();
     }
 
     /**
@@ -1101,6 +1148,24 @@ public final class DamageTracer {
         }
         boolean hurt = ev instanceof LivingHurtEvent;
         checkpoint(f, oldValue, hurt ? Point.HURT_EVENT : Point.DAMAGE_EVENT);
+        if (!f.notes.isEmpty()) {
+            Ph ph = listener(hurt ? TracePhase.HURT_EVENT : TracePhase.DAMAGE_EVENT, ev.getPhase());
+            Component self = ModNames.ofId(new ResourceLocation(Reference.MOD_ID, "x")).name();
+            float v = oldValue;
+            for (Note n : f.notes) {
+                float after = Float.isNaN(n.factor()) ? n.value() : v * n.factor();
+                add(f, new TraceStep(TraceStep.Kind.MOD, n.who(), n.what() != null ? n.what() : TraceMath.times(n.factor()),
+                        v, after, n.hover()).at(ph.phase, ph.tag).withMod(self));
+                v = after;
+            }
+            f.notes.clear();
+            f.cur = v;
+            if (TraceMath.close(v, newValue)) {
+                f.cur = newValue;
+                return;
+            }
+            oldValue = v;
+        }
         CallerInfo.Caller c = CallerInfo.find();
         Component what = TraceMath.change(oldValue, newValue);
         step(f, listener(hurt ? TracePhase.HURT_EVENT : TracePhase.DAMAGE_EVENT, ev.getPhase()), TraceStep.Kind.MOD,
@@ -1435,6 +1500,84 @@ public final class DamageTracer {
         CTX.get().upstream = new Upstream(target, amount, phased(steps, TracePhase.MOB_ATTACK));
     }
 
+    // ---------------------------------------------------------------- 给各模组适配用
+
+    /**
+     * 这一击和被追踪的人有关吗；适配代码先问这个，没人看就不去拆明细
+     */
+    public static boolean wants(@Nullable Entity attacker, @Nullable Entity target) {
+        return active && (isSubject(attacker) || isSubject(target));
+    }
+
+    /**
+     * 别的模组算完伤害、马上要对 target 调 hurt 时报明细。target 为 null 时挂到紧接着的那次 hurt 上
+     */
+    public static void offer(@Nullable Entity target, @Nonnull Breakdown b) {
+        CTX.get().upstream = new Upstream(target, b.amount(), b.steps(), b.source(), b.direct());
+    }
+
+    /**
+     * 拿走刚算完的暴击（CriticalHitEvent）结果，没有为 null。别的模组自己调 ForgeHooks.getCriticalHit 时用
+     */
+    @Nullable
+    public static Crit takeCrit() {
+        Ctx ctx = CTX.get();
+        List<TraceStep> changes = ctx.crit;
+        TraceStep step = ctx.critStep;
+        float mod = ctx.critMod;
+        ctx.crit = null;
+        ctx.critStep = null;
+        if (changes == null && step == null) {
+            return null;
+        }
+        return new Crit(changes == null ? List.of() : changes, step, mod);
+    }
+
+    /**
+     * 本模组的监听器在 setAmount 之前报：这一下是哪条配置 / 哪个属性、乘了多少
+     */
+    public static void note(@Nonnull LivingEntity victim, @Nonnull Component who, float factor, @Nonnull List<Component> hover) {
+        Frame f = frame(victim);
+        if (f != null) {
+            f.notes.add(new Note(who, null, factor, 0F, hover));
+        }
+    }
+
+    /**
+     * 同上，但不是乘法：直接改成 value（下限、上限这类）
+     */
+    public static void noteSet(@Nonnull LivingEntity victim, @Nonnull Component who, @Nonnull Component what, float value,
+                               @Nonnull List<Component> hover) {
+        Frame f = frame(victim);
+        if (f != null) {
+            f.notes.add(new Note(who, what, Float.NaN, value, hover));
+        }
+    }
+
+    /**
+     * 本模组配置文件里的某个倍率：主语写成「配置「近战攻击倍率」」，说明写成「伤害 ×2.5」
+     */
+    public static void noteConfig(@Nonnull LivingEntity victim, @Nonnull String key, float multiplier) {
+        if (active && multiplier != 1F) {
+            note(victim, Component.translatable("battlecorrection.trace.subj.config", Component.translatable("config.battlecorrection." + key)),
+                    multiplier, List.of(Component.translatable("battlecorrection.trace.hover.config")));
+        }
+    }
+
+    /**
+     * 报了说明但最后没改数（几项倍率乘起来正好是 1）：丢掉，免得挂到下一个改数的模组头上
+     */
+    public static void dropNotes(@Nonnull LivingEntity victim) {
+        Frame f = frame(victim);
+        if (f != null) {
+            f.notes.clear();
+        }
+    }
+
+    public static boolean tracking(@Nullable LivingEntity victim) {
+        return active && frame(victim) != null;
+    }
+
     // ---------------------------------------------------------------- 公共小件
 
     @Nullable
@@ -1514,7 +1657,7 @@ public final class DamageTracer {
     }
 
     @Nonnull
-    private static List<TraceStep> phased(@Nonnull List<TraceStep> steps, @Nonnull TracePhase phase) {
+    public static List<TraceStep> phased(@Nonnull List<TraceStep> steps, @Nonnull TracePhase phase) {
         List<TraceStep> out = new ArrayList<>(steps.size());
         for (TraceStep s : steps) {
             out.add(s.phase().getString().isEmpty() ? s.at(phase.title(), s.tag()) : s);
