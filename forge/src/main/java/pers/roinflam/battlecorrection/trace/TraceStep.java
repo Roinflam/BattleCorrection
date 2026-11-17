@@ -11,8 +11,9 @@ import java.util.List;
  * 伤害流水里的一行
  *
  * @param kind   类别，决定颜色
- * @param who    谁干的（模组显示名 / 原版 / 未能归因）
- * @param what   做了什么
+ * @param who    这一步的主语：具体的物品、附魔、效果、属性；只知道是哪个模组时就是模组名
+ * @param what   一句话说明做了什么
+ * @param mod    主语所属的模组（界面上显示成小标签），原版和主语本身就是模组名时为空
  * @param before 这一步之前的数值
  * @param after  这一步之后的数值
  * @param hover  悬停提示（类名、公式、嫌疑名单）
@@ -22,11 +23,22 @@ import java.util.List;
  */
 public record TraceStep(@Nonnull Kind kind, @Nonnull Component who, @Nonnull Component what,
                         float before, float after, @Nonnull List<Component> hover,
-                        @Nonnull Component phase, @Nonnull Component tag, int order) {
+                        @Nonnull Component phase, @Nonnull Component tag, int order, @Nonnull Component mod) {
 
     public TraceStep(@Nonnull Kind kind, @Nonnull Component who, @Nonnull Component what,
                      float before, float after, @Nonnull List<Component> hover) {
-        this(kind, who, what, before, after, hover, Component.empty(), Component.empty(), 0);
+        this(kind, who, what, before, after, hover, Component.empty(), Component.empty(), 0, Component.empty());
+    }
+
+    public TraceStep(@Nonnull Kind kind, @Nonnull Component who, @Nonnull Component what,
+                     float before, float after, @Nonnull List<Component> hover,
+                     @Nonnull Component phase, @Nonnull Component tag, int order) {
+        this(kind, who, what, before, after, hover, phase, tag, order, Component.empty());
+    }
+
+    @Nonnull
+    public TraceStep withMod(@Nonnull Component mod) {
+        return new TraceStep(kind, who, what, before, after, hover, phase, tag, order, mod);
     }
 
     public enum Kind {
@@ -69,17 +81,17 @@ public record TraceStep(@Nonnull Kind kind, @Nonnull Component who, @Nonnull Com
 
     @Nonnull
     public TraceStep at(@Nonnull Component phase, @Nonnull Component tag) {
-        return new TraceStep(kind, who, what, before, after, hover, phase, tag, order);
+        return new TraceStep(kind, who, what, before, after, hover, phase, tag, order, mod);
     }
 
     @Nonnull
     public TraceStep withOrder(int order) {
-        return new TraceStep(kind, who, what, before, after, hover, phase, tag, order);
+        return new TraceStep(kind, who, what, before, after, hover, phase, tag, order, mod);
     }
 
     @Nonnull
     public TraceStep shifted(float d) {
-        return new TraceStep(kind, who, what, before + d, after + d, hover, phase, tag, order);
+        return new TraceStep(kind, who, what, before + d, after + d, hover, phase, tag, order, mod);
     }
 
     public void write(@Nonnull FriendlyByteBuf buf, boolean withHover) {
@@ -91,6 +103,7 @@ public record TraceStep(@Nonnull Kind kind, @Nonnull Component who, @Nonnull Com
         buf.writeComponent(phase);
         buf.writeComponent(tag);
         buf.writeVarInt(order);
+        buf.writeComponent(mod);
         List<Component> lines = withHover ? hover : List.of();
         buf.writeVarInt(lines.size());
         for (Component line : lines) {
@@ -108,11 +121,12 @@ public record TraceStep(@Nonnull Kind kind, @Nonnull Component who, @Nonnull Com
         Component phase = buf.readComponent();
         Component tag = buf.readComponent();
         int order = buf.readVarInt();
+        Component mod = buf.readComponent();
         int n = Math.min(buf.readVarInt(), 64);
         List<Component> hover = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {
             hover.add(buf.readComponent());
         }
-        return new TraceStep(kind, who, what, before, after, hover, phase, tag, order);
+        return new TraceStep(kind, who, what, before, after, hover, phase, tag, order, mod);
     }
 }

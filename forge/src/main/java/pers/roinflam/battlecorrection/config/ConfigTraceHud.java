@@ -18,6 +18,7 @@ public class ConfigTraceHud {
     public static final ForgeConfigSpec.IntValue LINES;
     public static final ForgeConfigSpec.IntValue OFFSET_X;
     public static final ForgeConfigSpec.IntValue OFFSET_Y;
+    public static final ForgeConfigSpec.BooleanValue DETAIL_VIEW;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -62,6 +63,13 @@ public class ConfigTraceHud {
                         "[中文] 垂直偏移（界面像素，正数向下移动）"
                 )
                 .defineInRange("offsetY", 0, -1000, 1000);
+
+        DETAIL_VIEW = builder
+                .comment(
+                        "[EN] Open the damage trace screen in the detailed view (event and method names, mixin priorities)",
+                        "[中文] 伤害流水界面默认使用详细视图（显示事件和方法原名、mixin 优先级）"
+                )
+                .define("detailView", false);
 
         builder.pop();
         SPEC = builder.build();

@@ -147,7 +147,7 @@ public final class DamageTraceHud implements IGuiOverlay {
         } else if (big == null) {
             detail = Component.translatable("battlecorrection.trace.hud.no_change");
         } else {
-            detail = Component.translatable("battlecorrection.trace.hud.biggest", big.who(), big.what());
+            detail = Component.translatable("battlecorrection.trace.hud.biggest", DamageTraceScreen.subject(big), big.what());
         }
         // 改动量单独右对齐，说明太长时只截说明，数字总能看全
         int dw = 0;

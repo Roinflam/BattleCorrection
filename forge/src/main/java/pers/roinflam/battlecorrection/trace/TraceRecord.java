@@ -68,6 +68,11 @@ public final class TraceRecord {
     public List<Component> initiatorHover = new ArrayList<>();
     @Nonnull
     public Component weapon = Component.empty();
+    /**
+     * 这一击是什么打的（近战 · 钻石剑、某模组 · 某技能），给玩家看的说法
+     */
+    @Nonnull
+    public Component source = Component.empty();
     public float entry;
     public float finalValue;
     public float healthLoss;
@@ -128,6 +133,7 @@ public final class TraceRecord {
             buf.writeComponent(c);
         }
         buf.writeComponent(weapon);
+        buf.writeComponent(source);
         buf.writeFloat(entry);
         buf.writeFloat(finalValue);
         buf.writeFloat(healthLoss);
@@ -166,6 +172,7 @@ public final class TraceRecord {
             r.initiatorHover.add(buf.readComponent());
         }
         r.weapon = buf.readComponent();
+        r.source = buf.readComponent();
         r.entry = buf.readFloat();
         r.finalValue = buf.readFloat();
         r.healthLoss = buf.readFloat();

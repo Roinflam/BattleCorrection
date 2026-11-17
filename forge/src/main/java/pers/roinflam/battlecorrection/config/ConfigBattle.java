@@ -84,6 +84,7 @@ public class ConfigBattle {
 
     public static final ForgeConfigSpec.BooleanValue DAMAGE_TRACE_OP_ONLY;
     public static final ForgeConfigSpec.IntValue DAMAGE_TRACE_MAX_MINUTES;
+    public static final ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> DAMAGE_TRACE_MOD_NAMES;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -480,6 +481,16 @@ public class ConfigBattle {
                         "[中文] 追踪开启多少分钟后自动关闭（也是玩家能指定的最长时间）"
                 )
                 .defineInRange("damageTraceMaxMinutes", 10, 1, 120);
+
+        DAMAGE_TRACE_MOD_NAMES = builder
+                .comment(
+                        "[EN] Mod names shown in the damage trace, one entry per mod in the form modid=Name",
+                        "     Mods not listed use the bracketed name at the start of the jar file name, then the name declared by the mod",
+                        "[中文] 伤害追踪里显示的模组名，每项写成 modid=名称",
+                        "     未列出的模组依次使用 jar 文件名开头方括号内的名称、模组自身声明的名称"
+                )
+                .defineListAllowEmpty(java.util.List.of("damageTraceModNames"), java.util.List::of,
+                        o -> o instanceof String str && str.indexOf('=') > 0);
 
         builder.pop();
 

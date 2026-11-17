@@ -8,9 +8,12 @@ import net.minecraft.locale.Language;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.util.FormattedCharSequence;
 import pers.roinflam.battlecorrection.client.editor.EditorTheme;
 import pers.roinflam.battlecorrection.client.editor.widget.FlatButton;
+import pers.roinflam.battlecorrection.config.ConfigTraceHud;
 import pers.roinflam.battlecorrection.trace.TraceMath;
 import pers.roinflam.battlecorrection.trace.TraceRecord;
 import pers.roinflam.battlecorrection.trace.TraceStep;
@@ -39,7 +42,6 @@ public class DamageTraceScreen extends Screen {
     private static final int GAP = 6;
 
     static final int COLOR_ATTACKER = 0xFF8FB8FF;
-    static final int COLOR_VANILLA = EditorTheme.TEXT_MUTED;
     static final int COLOR_UP = 0xFFFFA24C;
     static final int COLOR_DOWN = EditorTheme.SUCCESS;
     static final int COLOR_INFO = EditorTheme.TEXT_DIM;
@@ -65,6 +67,9 @@ public class DamageTraceScreen extends Screen {
     private int flowScroll;
     private List<TraceRecord> visible = new ArrayList<>();
     private final List<FlatButton> filterButtons = new ArrayList<>();
+    private boolean detail = ConfigTraceHud.DETAIL_VIEW.get();
+    @Nullable
+    private FlatButton viewButton;
 
     // 布局（init 里算）
     private int px, py, pw, ph;
@@ -113,6 +118,16 @@ public class DamageTraceScreen extends Screen {
             filterButtons.add(b);
             addRenderableWidget(b);
         }
+        Component simpleLabel = Component.translatable("battlecorrection.trace.ui.view.simple");
+        Component detailLabel = Component.translatable("battlecorrection.trace.ui.view.detail");
+        int vw = Math.max(font.width(simpleLabel), font.width(detailLabel)) + 16;
+        viewButton = new FlatButton(detailX + detailW - vw, detailY, vw, BUTTON_H, detail ? detailLabel : simpleLabel, () -> {
+            detail = !detail;
+            ConfigTraceHud.DETAIL_VIEW.set(detail);
+            ConfigTraceHud.DETAIL_VIEW.save();
+            rebuildWidgets();
+        }).tooltip(Component.translatable("battlecorrection.trace.ui.view_hover"));
+        addRenderableWidget(viewButton);
         int half = (listW - 2) / 2;
         addRenderableWidget(new FlatButton(listX, bottomButtonsY, half, BUTTON_H,
                 Component.translatable("battlecorrection.trace.ui.toggle"), this::toggleTracing)
@@ -289,50 +304,98 @@ public class DamageTraceScreen extends Screen {
         Font font = this.font;
         int x = detailX;
         int w = detailW;
-        int y = detailY + 2;
         List<Component> tooltip = null;
 
-        // 第一行：谁打谁
+        // 第一行：谁打谁，和右上角的视图切换按钮同高居中
         Component head = r.direct.getString().isEmpty()
                 ? Component.translatable("battlecorrection.trace.ui.head", r.attacker, r.victim)
                 : Component.translatable("battlecorrection.trace.ui.head_direct", r.attacker, r.direct, r.victim);
-        drawClipped(g, head, x, y, w, EditorTheme.TEXT);
-        y += 11;
+        int headW = viewButton != null ? viewButton.getX() - 6 - x : w;
+        drawClipped(g, head, x, detailY + (BUTTON_H - 8) / 2, headW, EditorTheme.TEXT);
+        int y = detailY + BUTTON_H + 3;
         if (r.parentId >= 0) {
             drawClipped(g, nestedLine(r), x, y, w, EditorTheme.TEXT_MUTED);
             y += 11;
         }
-        // 第二行：伤害类型、由谁发起、武器
-        Component meta = r.weapon.getString().isEmpty()
-                ? Component.translatable("battlecorrection.trace.ui.meta", r.damageType, r.initiator)
-                : Component.translatable("battlecorrection.trace.ui.meta_weapon", r.damageType, r.initiator, r.weapon);
-        // 伤害类型、发起者、武器连起来常常一行放不下，最多折成两行
-        List<FormattedCharSequence> metaLines = font.split(meta, w);
-        int metaH = Math.min(2, metaLines.size()) * 10;
-        if (metaLines.size() <= 2) {
-            for (int i = 0; i < metaLines.size(); i++) {
-                g.drawString(font, metaLines.get(i), x, y + i * 10, EditorTheme.TEXT_MUTED, false);
-            }
-        } else {
-            g.drawString(font, metaLines.get(0), x, y, EditorTheme.TEXT_MUTED, false);
-            drawClipped(g, Component.literal(meta.getString().substring(
-                    font.substrByWidth(meta, w).getString().length())), x, y + 10, w, EditorTheme.TEXT_MUTED);
-        }
-        if (mouseY >= y && mouseY < y + metaH && mouseX >= x && mouseX < x + w) {
-            tooltip = new ArrayList<>(r.initiatorHover);
-        }
-        y += metaH + 1;
-        // 第三行：结果和对账
-        drawClipped(g, r.outcomeText, x, y, w, r.outcome == TraceRecord.Outcome.APPLIED ? EditorTheme.TEXT : EditorTheme.TEXT_MUTED);
+        Component src = Component.translatable("battlecorrection.trace.ui.source",
+                r.source.getString().isEmpty() ? r.initiator : r.source);
+        drawClipped(g, src, x, y, w, EditorTheme.TEXT_MUTED);
         y += 11;
-        Component recon = r.reconciled
-                ? (killed(r) ? Component.translatable("battlecorrection.trace.ui.reconciled_kill", TraceMath.fmt(r.finalValue),
-                TraceMath.fmt(r.healthLoss + r.absorbed))
-                : Component.translatable("battlecorrection.trace.ui.reconciled", TraceMath.fmt(r.finalValue)))
-                : Component.translatable("battlecorrection.trace.ui.mismatch", TraceMath.fmt(r.finalValue),
-                TraceMath.fmt(r.healthLoss), TraceMath.fmt(r.mismatch));
-        drawClipped(g, recon, x, y, w, r.reconciled ? EditorTheme.SUCCESS : EditorTheme.WARNING);
-        y += 13;
+        if (detail) {
+            Component meta = r.weapon.getString().isEmpty()
+                    ? Component.translatable("battlecorrection.trace.ui.meta", r.damageType, r.initiator)
+                    : Component.translatable("battlecorrection.trace.ui.meta_weapon", r.damageType, r.initiator, r.weapon);
+            drawClipped(g, meta, x, y, w, EditorTheme.TEXT_DIM);
+            if (mouseY >= y && mouseY < y + 10 && mouseX >= x && mouseX < x + w) {
+                tooltip = new ArrayList<>(r.initiatorHover);
+            }
+            y += 11;
+        }
+
+        // 结论带：打出 → 加 → 减 → 实际掉血，下面一行是加得最多 / 减得最多（没扣血时写原因）
+        int bandH = 26;
+        EditorTheme.well(g, x, y, w, bandH, false);
+        Summary sum = summarize(r);
+        List<Component> parts = new ArrayList<>();
+        List<Integer> colors = new ArrayList<>();
+        parts.add(Component.translatable("battlecorrection.trace.ui.band.dealt", TraceMath.fmt(sum.dealt)));
+        colors.add(COLOR_ATTACKER);
+        parts.add(Component.translatable("battlecorrection.trace.ui.band.up", TraceMath.signed(sum.up)));
+        colors.add(sum.up > 0F ? COLOR_UP : EditorTheme.TEXT_DIM);
+        parts.add(Component.translatable("battlecorrection.trace.ui.band.down", TraceMath.fmt(sum.down)));
+        colors.add(sum.down < 0F ? COLOR_DOWN : EditorTheme.TEXT_DIM);
+        float lost = r.outcome == TraceRecord.Outcome.APPLIED ? dealt(r) : r.healthLoss + r.absorbed;
+        parts.add(Component.translatable("battlecorrection.trace.ui.band.final", TraceMath.fmt(lost)));
+        colors.add(EditorTheme.ACCENT_HI);
+        String arrow = " → ";
+        String mark = r.reconciled ? " ✔" : "";
+        Component mismatch = r.reconciled ? Component.empty()
+                : Component.translatable("battlecorrection.trace.ui.band.mismatch", TraceMath.fmt(r.mismatch));
+        int bx = x + 6;
+        int bRight = x + w - 6;
+        int by = y + 4;
+        for (int i = 0; i < parts.size() && bx < bRight; i++) {
+            if (i > 0) {
+                g.drawString(font, arrow, bx, by, EditorTheme.TEXT_DIM, false);
+                bx += font.width(arrow);
+            }
+            int pw = Math.min(font.width(parts.get(i)), bRight - bx);
+            drawClipped(g, parts.get(i), bx, by, pw, colors.get(i));
+            bx += pw;
+        }
+        if (r.reconciled) {
+            if (bx + font.width(mark) <= bRight) {
+                g.drawString(font, mark, bx, by, EditorTheme.SUCCESS, false);
+            }
+        } else if (bx + 8 < bRight) {
+            drawClipped(g, Component.literal("  ").append(mismatch), bx, by, bRight - bx, EditorTheme.WARNING);
+        }
+        Component line2;
+        int line2Color = EditorTheme.TEXT_MUTED;
+        if (r.outcome != TraceRecord.Outcome.APPLIED) {
+            line2 = r.outcomeText;
+        } else if (sum.mostUp == null && sum.mostDown == null) {
+            line2 = Component.translatable("battlecorrection.trace.ui.band.no_change");
+        } else {
+            MutableComponent l = Component.empty();
+            if (sum.mostUp != null) {
+                l.append(Component.translatable("battlecorrection.trace.ui.band.most_up", subject(sum.mostUp),
+                        TraceMath.signed(sum.mostUp.delta())));
+            }
+            if (sum.mostDown != null) {
+                if (sum.mostUp != null) {
+                    l.append(Component.translatable("battlecorrection.trace.ui.band.sep"));
+                }
+                l.append(Component.translatable("battlecorrection.trace.ui.band.most_down", subject(sum.mostDown),
+                        TraceMath.fmt(sum.mostDown.delta())));
+            }
+            line2 = l;
+        }
+        drawClipped(g, line2, x + 6, y + 15, w - 12, line2Color);
+        if (mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + bandH) {
+            tooltip = bandTooltip(r);
+        }
+        y += bandH + 4;
 
         // 流水
         flowY = y;
@@ -350,13 +413,12 @@ public class DamageTraceScreen extends Screen {
         g.enableScissor(innerX, innerY, innerX + innerW, innerY + innerH);
         int rowY = innerY - flowScroll;
         int valueW = font.width("00000.00") + 4;
-        boolean narrow = innerW < font.width("+0000.00 (+000%)") + valueW + 120;
         int seqW = font.width(String.valueOf(Math.max(10, r.steps.size())));
         for (int i = 0; i < r.steps.size(); i++) {
             TraceStep s = r.steps.get(i);
             if (startsGroup(r, i)) {
                 if (rowY + GROUP_H >= innerY && rowY <= innerY + innerH) {
-                    renderGroupHeader(g, s.phase(), innerX, rowY, innerW);
+                    renderGroupHeader(g, phaseTitle(s.phase()), innerX, rowY, innerW);
                 }
                 rowY += GROUP_H;
             }
@@ -371,24 +433,34 @@ public class DamageTraceScreen extends Screen {
                     EditorTheme.rect(g, innerX, rowY, innerW, ROW_H, 0x0CFFFFFF);
                 }
                 EditorTheme.rect(g, innerX, rowY + 1, 2, ROW_H - 2, color);
-                // 第一行：序号、谁（左）、变化量和这一步之后的值（右对齐两列）；第二行是优先级 / 注入位置和说明
+                // 第一行：序号、主语、所属模组（小标签），右边是增减量和这一步之后的值；第二行是事件标签和一句说明
                 int textY = rowY + 3;
                 String seq = String.valueOf(i + 1);
                 g.drawString(font, seq, innerX + 6 + seqW - font.width(seq), textY, EditorTheme.TEXT_DIM, false);
                 int cx = innerX + 6 + seqW + 5;
-                String delta = deltaText(s, narrow);
+                String delta = deltaText(s);
                 int valueRight = innerX + innerW - 4;
                 int deltaRight = valueRight - valueW;
-                drawClipped(g, s.who(), cx, textY, deltaRight - font.width(delta) - 6 - cx, color);
+                int whoRight = deltaRight - font.width(delta) - 6;
+                Component modTag = s.mod();
+                int modW = modTag.getString().isEmpty() ? 0 : Math.min(font.width(modTag) + 8, (whoRight - cx) / 2);
+                int whoW = Math.min(font.width(s.who()), whoRight - cx - modW);
+                drawClipped(g, s.who(), cx, textY, whoW, color);
+                if (modW > 0) {
+                    int tx = cx + whoW + 4;
+                    EditorTheme.rect(g, tx, textY - 1, modW - 4, 10, 0x22FFFFFF);
+                    drawClipped(g, modTag, tx + 2, textY, modW - 8, EditorTheme.TEXT_MUTED);
+                }
                 g.drawString(font, delta, deltaRight - font.width(delta), textY, color, false);
                 String value = TraceMath.fmt(s.after());
                 g.drawString(font, value, valueRight - font.width(value), textY, EditorTheme.TEXT, false);
                 int lineRight = innerX + innerW - 4;
                 int wx = cx;
-                if (!s.tag().getString().isEmpty()) {
-                    // 标注最多占一半，剩下的留给说明
-                    int tagW = Math.min(font.width(s.tag()), (lineRight - cx) / 2);
-                    drawClipped(g, s.tag(), cx, textY + 10, tagW, EditorTheme.ACCENT);
+                Component tag = tagText(s);
+                if (!tag.getString().isEmpty()) {
+                    // 标签最多占一半，剩下的留给说明
+                    int tagW = Math.min(font.width(tag), (lineRight - cx) / 2);
+                    drawClipped(g, tag, cx, textY + 10, tagW, EditorTheme.ACCENT);
                     wx = cx + tagW + 6;
                 }
                 drawClipped(g, s.what(), wx, textY + 10, lineRight - wx, EditorTheme.TEXT);
@@ -411,12 +483,113 @@ public class DamageTraceScreen extends Screen {
         return tooltip;
     }
 
+    @Nonnull
+    private List<Component> bandTooltip(@Nonnull TraceRecord r) {
+        List<Component> lines = new ArrayList<>();
+        lines.add(r.outcomeText);
+        lines.add(r.reconciled
+                ? (killed(r) ? Component.translatable("battlecorrection.trace.ui.reconciled_kill", TraceMath.fmt(r.finalValue),
+                TraceMath.fmt(r.healthLoss + r.absorbed))
+                : Component.translatable("battlecorrection.trace.ui.reconciled", TraceMath.fmt(r.finalValue)))
+                : Component.translatable("battlecorrection.trace.ui.mismatch", TraceMath.fmt(r.finalValue),
+                TraceMath.fmt(r.healthLoss), TraceMath.fmt(r.mismatch)));
+        return lines;
+    }
+
     /**
-     * 阶段和上一行不同就另起一组，组头写事件名 / 方法名
+     * 结论带的数：打出的值是「这一击打出多少」那几行算完的值，之后每一行的增减分别累加
      */
-    private static boolean startsGroup(@Nonnull TraceRecord r, int i) {
-        String phase = r.steps.get(i).phase().getString();
-        return !phase.isEmpty() && (i == 0 || !phase.equals(r.steps.get(i - 1).phase().getString()));
+    record Summary(float dealt, float up, float down, @Nullable TraceStep mostUp, @Nullable TraceStep mostDown) {
+    }
+
+    @Nonnull
+    static Summary summarize(@Nonnull TraceRecord r) {
+        int start = 0;
+        for (int i = 0; i < r.steps.size(); i++) {
+            if (isAttackPhase(r.steps.get(i).phase())) {
+                start = i + 1;
+            }
+        }
+        float dealt = start > 0 ? r.steps.get(start - 1).after() : r.entry;
+        float up = 0F;
+        float down = 0F;
+        TraceStep mostUp = null;
+        TraceStep mostDown = null;
+        for (int i = start; i < r.steps.size(); i++) {
+            TraceStep s = r.steps.get(i);
+            float d = s.delta();
+            if (d > 0F) {
+                up += d;
+                if (s.kind() != TraceStep.Kind.INFO && (mostUp == null || d > mostUp.delta())) {
+                    mostUp = s;
+                }
+            } else if (d < 0F) {
+                down += d;
+                if (s.kind() != TraceStep.Kind.INFO && (mostDown == null || d < mostDown.delta())) {
+                    mostDown = s;
+                }
+            }
+        }
+        return new Summary(dealt, up, down, mostUp, mostDown);
+    }
+
+    private static boolean isAttackPhase(@Nonnull Component phase) {
+        if (phase.getContents() instanceof TranslatableContents tc) {
+            String k = tc.getKey();
+            return k.endsWith(".phase.source") || k.endsWith(".phase.player_attack") || k.endsWith(".phase.mob_attack")
+                    || k.endsWith(".phase.crit_event");
+        }
+        return false;
+    }
+
+    /**
+     * 主语带上所属模组：「锋利 V（某模组）」，面板和结论带用
+     */
+    @Nonnull
+    static Component subject(@Nonnull TraceStep s) {
+        if (s.mod().getString().isEmpty()) {
+            return s.who();
+        }
+        return Component.translatable("battlecorrection.trace.ui.subject_mod", s.who(), s.mod());
+    }
+
+    /**
+     * 组头：简明视图用玩家看得懂的说法，详细视图用带事件 / 方法原名的说法
+     */
+    @Nonnull
+    private Component phaseTitle(@Nonnull Component phase) {
+        if (!detail && phase.getContents() instanceof TranslatableContents tc) {
+            return Component.translatable(tc.getKey() + ".simple");
+        }
+        return phase;
+    }
+
+    /**
+     * 第二行开头的标签：简明视图只留事件里改的那种（受伤事件 · NORMAL），mixin 位置和优先级只在详细视图里显示
+     */
+    @Nonnull
+    private Component tagText(@Nonnull TraceStep s) {
+        if (detail) {
+            return s.tag();
+        }
+        if (s.tag().getContents() instanceof TranslatableContents tc && tc.getKey().endsWith(".tag.listener")
+                && s.phase().getContents() instanceof TranslatableContents pc && tc.getArgs().length > 0) {
+            return Component.translatable("battlecorrection.trace.tag.listener.simple",
+                    Component.translatable(pc.getKey() + ".short"), tc.getArgs()[0]);
+        }
+        if (s.tag().getContents() instanceof TranslatableContents tc && tc.getKey().endsWith(".tag.plugin")) {
+            return s.tag();
+        }
+        return Component.empty();
+    }
+
+    /**
+     * 阶段和上一行不同就另起一组；简明视图里几个阶段可能是同一个说法，按显示出来的文字比
+     */
+    private boolean startsGroup(@Nonnull TraceRecord r, int i) {
+        String phase = phaseTitle(r.steps.get(i).phase()).getString();
+        return !r.steps.get(i).phase().getString().isEmpty()
+                && (i == 0 || !phase.equals(phaseTitle(r.steps.get(i - 1).phase()).getString()));
     }
 
     private void renderGroupHeader(@Nonnull GuiGraphics g, @Nonnull Component phase, int x, int y, int w) {
@@ -430,7 +603,7 @@ public class DamageTraceScreen extends Screen {
         }
     }
 
-    private static int flowContentHeight(@Nonnull TraceRecord r) {
+    private int flowContentHeight(@Nonnull TraceRecord r) {
         int h = 0;
         for (int i = 0; i < r.steps.size(); i++) {
             h += ROW_H + (startsGroup(r, i) ? GROUP_H : 0);
@@ -460,26 +633,21 @@ public class DamageTraceScreen extends Screen {
         return Math.max(0, Math.min(width, Math.round(Math.abs(v) / max * width)));
     }
 
+    /**
+     * 增减量一律写差值；乘了多少倍写在说明里
+     */
     @Nonnull
-    private static String deltaText(@Nonnull TraceStep s, boolean narrow) {
+    private static String deltaText(@Nonnull TraceStep s) {
         float d = s.delta();
         if (d == 0F) {
             return s.kind() == TraceStep.Kind.INFO ? "" : "±0";
         }
-        String abs = TraceMath.signed(d);
-        if (narrow || s.before() == 0F || s.after() == 0F) {
-            return abs;
-        }
-        float pct = (s.after() / s.before() - 1F) * 100F;
-        if (Math.abs(pct) >= 1000F) {
-            return abs;
-        }
-        return abs + " (" + TraceMath.signed(Math.round(pct)) + "%)";
+        return TraceMath.signed(d);
     }
 
     private void renderLegend(@Nonnull GuiGraphics g, int x, int y, int w) {
-        int[] colors = {COLOR_ATTACKER, COLOR_VANILLA, COLOR_UP, COLOR_DOWN, COLOR_UNKNOWN, COLOR_CANCEL};
-        String[] keys = {"attacker", "vanilla", "up", "down", "unknown", "cancel"};
+        int[] colors = {COLOR_ATTACKER, COLOR_UP, COLOR_DOWN, COLOR_UNKNOWN, COLOR_CANCEL};
+        String[] keys = {"base", "up", "down", "unknown", "cancel"};
         int cx = x;
         for (int i = 0; i < colors.length; i++) {
             Component label = Component.translatable("battlecorrection.trace.ui.legend." + keys[i]);
@@ -507,19 +675,21 @@ public class DamageTraceScreen extends Screen {
     static int colorOf(@Nonnull TraceStep s) {
         return switch (s.kind()) {
             case ATTACKER -> COLOR_ATTACKER;
-            case VANILLA -> COLOR_VANILLA;
             case INFO -> COLOR_INFO;
             case CANCEL -> COLOR_CANCEL;
             case UNKNOWN -> COLOR_UNKNOWN;
-            case MOD -> s.delta() > 0F ? COLOR_UP : (s.delta() < 0F ? COLOR_DOWN : EditorTheme.TEXT);
+            case MOD, VANILLA -> s.delta() > 0F ? COLOR_UP : (s.delta() < 0F ? COLOR_DOWN : EditorTheme.TEXT);
         };
     }
 
     @Nonnull
     private static List<Component> rowTooltip(@Nonnull TraceStep s) {
         List<Component> lines = new ArrayList<>();
+        lines.add(s.who());
         lines.add(s.what());
-        lines.add(Component.translatable("battlecorrection.trace.ui.row_who", s.who()));
+        if (!s.mod().getString().isEmpty()) {
+            lines.add(Component.translatable("battlecorrection.trace.ui.row_who", s.mod()));
+        }
         if (!s.phase().getString().isEmpty()) {
             lines.add(s.tag().getString().isEmpty() ? s.phase()
                     : Component.empty().append(s.phase()).append(" · ").append(s.tag()));

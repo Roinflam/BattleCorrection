@@ -16,6 +16,7 @@ import java.util.Locale;
  * 流水里一行发生在哪：哪个事件，或者原版的哪个方法。标题是「中文名 + 原名」，详情界面按它分组
  */
 public enum TracePhase {
+    SOURCE,
     PLAYER_ATTACK,
     MOB_ATTACK,
     CRIT_EVENT,

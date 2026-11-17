@@ -64,10 +64,79 @@ public final class TraceMath {
         return (v >= 0 ? "+" : "") + fmt(v);
     }
 
+    @Nonnull
+    public static Component times(float ratio) {
+        return Component.translatable("battlecorrection.trace.op.times", fmt(ratio));
+    }
+
+    /**
+     * 减伤类的说明：挡掉百分之几
+     */
+    @Nonnull
+    public static Component blocked(float in, float out) {
+        if (in <= 0F) {
+            return Component.translatable("battlecorrection.trace.op.add", signed(out - in));
+        }
+        return Component.translatable("battlecorrection.trace.op.blocked", fmt(Math.round((1F - out / in) * 1000F) / 10F));
+    }
+
+    /**
+     * 不知道别人是加还是乘时的说明：差额是整数就当加法，否则倍率是两位小数以内的就当乘法
+     */
+    @Nonnull
+    public static Component change(float before, float after) {
+        float d = after - before;
+        if (before != 0F && after != 0F && Math.signum(before) == Math.signum(after) && Math.abs(d - Math.round(d)) > 0.005F) {
+            float ratio = after / before;
+            if (Math.abs(ratio * 100F - Math.round(ratio * 100F)) < 0.01F) {
+                return times(ratio);
+            }
+        }
+        return Component.translatable("battlecorrection.trace.op.add", signed(d));
+    }
+
+    /**
+     * 「抗性提升 I」这样的效果名加等级
+     */
+    @Nonnull
+    public static Component effectName(@Nonnull MobEffectInstance inst) {
+        return Component.translatable("battlecorrection.trace.effect_level", inst.getEffect().getDisplayName(),
+                Component.translatable("enchantment.level." + (inst.getAmplifier() + 1)));
+    }
+
+    /**
+     * 武器附魔的加成：只有一个附魔起作用时主语就是它（锋利 V），几个时写武器名
+     */
+    @Nonnull
+    public static TraceStep enchantStep(@Nonnull ItemStack weapon, @Nonnull MobType type, float before, float after,
+                                        @Nonnull List<Component> hover) {
+        Enchantment only = null;
+        int level = 0;
+        int count = 0;
+        for (Map.Entry<Enchantment, Integer> e : EnchantmentHelper.getEnchantments(weapon).entrySet()) {
+            if (e.getKey().getDamageBonus(e.getValue(), type, weapon) != 0F) {
+                only = e.getKey();
+                level = e.getValue();
+                count++;
+            }
+        }
+        Component who = count == 1 ? only.getFullname(level).copy().withStyle(s -> s.withColor((net.minecraft.network.chat.TextColor) null))
+                : Component.translatable("battlecorrection.trace.subj.enchant", weapon.getHoverName());
+        TraceStep st = new TraceStep(TraceStep.Kind.ATTACKER, who,
+                Component.translatable("battlecorrection.trace.op.add", signed(after - before)), before, after, hover);
+        if (count == 1) {
+            ModNames.Owner owner = ModNames.ofId(BuiltInRegistries.ENCHANTMENT.getKey(only));
+            if (!owner.vanilla()) {
+                st = st.withMod(owner.name());
+            }
+        }
+        return st;
+    }
+
     /**
      * 修饰符来自哪里：装备、药水效果；都对不上就用修饰符自己的名字
      */
-    public record Source(@Nonnull Component who, @Nonnull Component what) {
+    public record Source(@Nonnull Component who, @Nonnull Component what, boolean vanilla, boolean item) {
     }
 
     @Nonnull
@@ -81,7 +150,8 @@ public final class TraceMath {
             try {
                 Multimap<Attribute, AttributeModifier> mods = stack.getAttributeModifiers(slot);
                 for (AttributeModifier m : mods.get(attribute)) {
-                    map.putIfAbsent(m.getId(), new Source(itemOwner(stack), stack.getHoverName().copy()));
+                    ModNames.Owner owner = ModNames.ofId(BuiltInRegistries.ITEM.getKey(stack.getItem()));
+                    map.putIfAbsent(m.getId(), new Source(owner.name(), stack.getHoverName().copy(), owner.vanilla(), true));
                 }
             } catch (Throwable ignored) {
             }
@@ -91,8 +161,7 @@ public final class TraceMath {
             AttributeModifier m = effect.getAttributeModifiers().get(attribute);
             if (m != null) {
                 ResourceLocation id = BuiltInRegistries.MOB_EFFECT.getKey(effect);
-                map.putIfAbsent(m.getId(), new Source(ModNames.ofId(id).name(),
-                        Component.translatable("battlecorrection.trace.effect_level", effect.getDisplayName(), inst.getAmplifier() + 1)));
+                map.putIfAbsent(m.getId(), new Source(ModNames.ofId(id).name(), effectName(inst), ModNames.ofId(id).vanilla(), false));
             }
         }
         return map;
@@ -119,7 +188,8 @@ public final class TraceMath {
         }
         Map<UUID, Source> sources = modifierSources(entity, attribute);
         double base = inst.getBaseValue();
-        steps.add(new TraceStep(TraceStep.Kind.ATTACKER, vanilla, baseLabel, 0F, (float) base, List.of()));
+        steps.add(new TraceStep(TraceStep.Kind.ATTACKER, baseLabel,
+                Component.translatable("battlecorrection.trace.step.base_attack", fmt(base)), 0F, (float) base, List.of()));
         double d = base;
         for (AttributeModifier m : inst.getModifiers(AttributeModifier.Operation.ADDITION)) {
             double before = d;
@@ -139,7 +209,7 @@ public final class TraceMath {
         }
         double sanitized = attribute.sanitizeValue(e);
         if (sanitized != e) {
-            steps.add(new TraceStep(TraceStep.Kind.VANILLA, vanilla,
+            steps.add(new TraceStep(TraceStep.Kind.VANILLA, Component.translatable("battlecorrection.trace.subj.attribute_clamp"),
                     Component.translatable("battlecorrection.trace.step.attribute_clamp"), (float) e, (float) sanitized, List.of()));
         }
         return steps;
@@ -149,19 +219,17 @@ public final class TraceMath {
     private static TraceStep modifierStep(@Nonnull AttributeModifier m, @Nonnull Map<UUID, Source> sources,
                                           double before, double after, @Nonnull String op) {
         Source src = sources.get(m.getId());
-        Component who;
-        Component what;
-        if (src != null) {
-            who = src.who();
-            what = Component.translatable("battlecorrection.trace.step.modifier", src.what(), op);
-        } else {
-            who = Component.translatable("battlecorrection.trace.who.modifier");
-            what = Component.translatable("battlecorrection.trace.step.modifier", Component.literal(m.getName()), op);
-        }
+        Component who = src == null ? Component.literal(m.getName())
+                : src.item() ? Component.translatable("battlecorrection.trace.subj.item_attack", src.what()) : src.what();
+        Component what = Component.translatable("battlecorrection.trace.step.modifier", op);
         List<Component> hover = List.of(
                 Component.translatable("battlecorrection.trace.hover.modifier_name", m.getName()),
                 Component.literal(m.getId().toString()));
-        return new TraceStep(TraceStep.Kind.ATTACKER, who, what, (float) before, (float) after, hover);
+        TraceStep st = new TraceStep(TraceStep.Kind.ATTACKER, who, what, (float) before, (float) after, hover);
+        if (src == null) {
+            return st.withMod(Component.translatable("battlecorrection.trace.who.modifier"));
+        }
+        return src.vanilla() ? st : st.withMod(src.who());
     }
 
     /**

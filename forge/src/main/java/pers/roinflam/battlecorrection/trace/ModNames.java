@@ -5,6 +5,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.forgespi.language.IModFileInfo;
 import net.minecraftforge.forgespi.language.IModInfo;
+import pers.roinflam.battlecorrection.config.ConfigBattle;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -75,7 +76,45 @@ public final class ModNames {
         IModInfo mod = info.getMods().get(0);
         String id = mod.getModId();
         boolean vanilla = VANILLA.equals(id) || "forge".equals(id);
-        return new Owner(id, mod.getDisplayName(), vanilla, false);
+        return new Owner(id, displayName(id, info), vanilla, false);
+    }
+
+    /**
+     * 玩家认得的名字：配置里手动指定的 → jar 文件名开头方括号里的（整合包常把中文名写在这里）→ mods.toml 的显示名 → modid
+     */
+    @Nonnull
+    public static String displayName(@Nonnull String modId, @Nullable IModFileInfo info) {
+        try {
+            for (String line : ConfigBattle.DAMAGE_TRACE_MOD_NAMES.get()) {
+                int eq = line.indexOf('=');
+                if (eq > 0 && line.substring(0, eq).trim().equals(modId)) {
+                    String v = line.substring(eq + 1).trim();
+                    if (!v.isEmpty()) {
+                        return v;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+            // 配置还没加载
+        }
+        if (info != null) {
+            try {
+                String file = info.getFile().getFileName();
+                if (file.startsWith("[") || file.startsWith("【")) {
+                    int end = file.indexOf(file.charAt(0) == '[' ? ']' : '】');
+                    if (end > 1) {
+                        return file.substring(1, end).trim();
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            for (IModInfo m : info.getMods()) {
+                if (m.getModId().equals(modId) && !m.getDisplayName().isBlank()) {
+                    return m.getDisplayName();
+                }
+            }
+        }
+        return modId;
     }
 
     /**
@@ -86,9 +125,11 @@ public final class ModNames {
         if (namespace == null || VANILLA.equals(namespace)) {
             return VANILLA_OWNER;
         }
-        return ModList.get().getModContainerById(namespace)
-                .map(c -> new Owner(namespace, c.getModInfo().getDisplayName(), "forge".equals(namespace), false))
-                .orElse(new Owner(namespace, namespace, false, false));
+        IModFileInfo file = ModList.get().getModFileById(namespace);
+        if (file == null) {
+            return new Owner(namespace, displayName(namespace, null), false, false);
+        }
+        return new Owner(namespace, displayName(namespace, file), "forge".equals(namespace), false);
     }
 
     @Nonnull
