@@ -27,6 +27,13 @@ public abstract class ShieldBlockEventTraceMixin extends LivingEvent {
         }
     }
 
+    @Inject(method = "<init>", at = @At("RETURN"), require = 0)
+    private void battlecorrection$traceCreated(CallbackInfo ci) {
+        if (DamageTracer.active) {
+            DamageTracer.eventCreated(this);
+        }
+    }
+
     @Override
     public void setCanceled(boolean cancel) {
         if (DamageTracer.active) {

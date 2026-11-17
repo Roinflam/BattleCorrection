@@ -45,6 +45,10 @@ public final class TraceRecord {
 
     public int id;
     public int parentId = -1;
+    /**
+     * 嵌套的一击：父记录里标出「这里另起一次伤害」那一行的 order，没有为 -1
+     */
+    public int parentOrder = -1;
     public long gameTime;
     @Nullable
     public UUID attackerId;
@@ -106,6 +110,7 @@ public final class TraceRecord {
     private void writeRaw(@Nonnull FriendlyByteBuf buf, boolean hover, int maxSteps) {
         buf.writeVarInt(id);
         buf.writeVarInt(parentId);
+        buf.writeVarInt(parentOrder);
         buf.writeLong(gameTime);
         buf.writeBoolean(attackerId != null);
         if (attackerId != null) {
@@ -145,6 +150,7 @@ public final class TraceRecord {
         TraceRecord r = new TraceRecord();
         r.id = buf.readVarInt();
         r.parentId = buf.readVarInt();
+        r.parentOrder = buf.readVarInt();
         r.gameTime = buf.readLong();
         if (buf.readBoolean()) {
             r.attackerId = buf.readUUID();

@@ -125,6 +125,44 @@ public final class CallerInfo {
     }
 
     /**
+     * 插件改 EntityDamageEvent 时，从栈上找带 @EventHandler 的那个插件方法，读它注册的优先级；找不到为 null
+     */
+    @Nullable
+    public static String bukkitPriority() {
+        return WALKER.walk(frames -> {
+            for (StackWalker.StackFrame frame : (Iterable<StackWalker.StackFrame>) frames::iterator) {
+                Class<?> c = frame.getDeclaringClass();
+                if (!ModNames.ofClass(c).plugin()) {
+                    continue;
+                }
+                String p = handlerPriority(c, frame.getMethodName());
+                if (p != null) {
+                    return p;
+                }
+            }
+            return null;
+        });
+    }
+
+    @Nullable
+    private static String handlerPriority(@Nonnull Class<?> c, @Nonnull String method) {
+        try {
+            for (java.lang.reflect.Method m : c.getDeclaredMethods()) {
+                if (!m.getName().equals(method)) {
+                    continue;
+                }
+                for (java.lang.annotation.Annotation a : m.getDeclaredAnnotations()) {
+                    if (a.annotationType().getName().equals("org.bukkit.event.EventHandler")) {
+                        return String.valueOf(a.annotationType().getMethod("priority").invoke(a));
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    /**
      * 监听器写在附魔 / 效果 / 物品类里时，拿它的名字给玩家看
      */
     @Nullable

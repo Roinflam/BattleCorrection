@@ -35,6 +35,7 @@ public class DamageTraceScreen extends Screen {
     private static final int BUTTON_H = 16;
     private static final int ITEM_H = 24;
     private static final int ROW_H = 31;
+    private static final int GROUP_H = 13;
     private static final int GAP = 6;
 
     static final int COLOR_ATTACKER = 0xFF8FB8FF;
@@ -297,6 +298,10 @@ public class DamageTraceScreen extends Screen {
                 : Component.translatable("battlecorrection.trace.ui.head_direct", r.attacker, r.direct, r.victim);
         drawClipped(g, head, x, y, w, EditorTheme.TEXT);
         y += 11;
+        if (r.parentId >= 0) {
+            drawClipped(g, nestedLine(r), x, y, w, EditorTheme.TEXT_MUTED);
+            y += 11;
+        }
         // 第二行：伤害类型、由谁发起、武器
         Component meta = r.weapon.getString().isEmpty()
                 ? Component.translatable("battlecorrection.trace.ui.meta", r.damageType, r.initiator)
@@ -346,8 +351,15 @@ public class DamageTraceScreen extends Screen {
         int rowY = innerY - flowScroll;
         int valueW = font.width("00000.00") + 4;
         boolean narrow = innerW < font.width("+0000.00 (+000%)") + valueW + 120;
+        int seqW = font.width(String.valueOf(Math.max(10, r.steps.size())));
         for (int i = 0; i < r.steps.size(); i++) {
             TraceStep s = r.steps.get(i);
+            if (startsGroup(r, i)) {
+                if (rowY + GROUP_H >= innerY && rowY <= innerY + innerH) {
+                    renderGroupHeader(g, s.phase(), innerX, rowY, innerW);
+                }
+                rowY += GROUP_H;
+            }
             if (rowY + ROW_H >= innerY && rowY <= innerY + innerH) {
                 int color = colorOf(s);
                 boolean hover = mouseX >= innerX && mouseX < innerX + innerW && mouseY >= Math.max(rowY, innerY)
@@ -359,9 +371,11 @@ public class DamageTraceScreen extends Screen {
                     EditorTheme.rect(g, innerX, rowY, innerW, ROW_H, 0x0CFFFFFF);
                 }
                 EditorTheme.rect(g, innerX, rowY + 1, 2, ROW_H - 2, color);
-                // 第一行：谁（左）、变化量和这一步之后的值（右对齐两列）；第二行整行给说明
+                // 第一行：序号、谁（左）、变化量和这一步之后的值（右对齐两列）；第二行是优先级 / 注入位置和说明
                 int textY = rowY + 3;
-                int cx = innerX + 6;
+                String seq = String.valueOf(i + 1);
+                g.drawString(font, seq, innerX + 6 + seqW - font.width(seq), textY, EditorTheme.TEXT_DIM, false);
+                int cx = innerX + 6 + seqW + 5;
                 String delta = deltaText(s, narrow);
                 int valueRight = innerX + innerW - 4;
                 int deltaRight = valueRight - valueW;
@@ -369,10 +383,18 @@ public class DamageTraceScreen extends Screen {
                 g.drawString(font, delta, deltaRight - font.width(delta), textY, color, false);
                 String value = TraceMath.fmt(s.after());
                 g.drawString(font, value, valueRight - font.width(value), textY, EditorTheme.TEXT, false);
-                drawClipped(g, s.what(), cx, textY + 10, innerX + innerW - 4 - cx, EditorTheme.TEXT);
+                int lineRight = innerX + innerW - 4;
+                int wx = cx;
+                if (!s.tag().getString().isEmpty()) {
+                    // 标注最多占一半，剩下的留给说明
+                    int tagW = Math.min(font.width(s.tag()), (lineRight - cx) / 2);
+                    drawClipped(g, s.tag(), cx, textY + 10, tagW, EditorTheme.ACCENT);
+                    wx = cx + tagW + 6;
+                }
+                drawClipped(g, s.what(), wx, textY + 10, lineRight - wx, EditorTheme.TEXT);
                 // 横条：灰色是这一步之前，彩色是变化的那一段
-                int barX = innerX + 6;
-                int barW = innerW - 10;
+                int barX = cx;
+                int barW = lineRight - cx;
                 int barY = rowY + ROW_H - 6;
                 EditorTheme.rect(g, barX, barY, barW, 3, EditorTheme.GROOVE);
                 int b = barPx(s.before(), max, barW);
@@ -387,6 +409,51 @@ public class DamageTraceScreen extends Screen {
         g.disableScissor();
         renderLegend(g, x, detailY + detailH - legendH + 2, w);
         return tooltip;
+    }
+
+    /**
+     * 阶段和上一行不同就另起一组，组头写事件名 / 方法名
+     */
+    private static boolean startsGroup(@Nonnull TraceRecord r, int i) {
+        String phase = r.steps.get(i).phase().getString();
+        return !phase.isEmpty() && (i == 0 || !phase.equals(r.steps.get(i - 1).phase().getString()));
+    }
+
+    private void renderGroupHeader(@Nonnull GuiGraphics g, @Nonnull Component phase, int x, int y, int w) {
+        int tx = x + 6;
+        int right = x + w - 4;
+        int textW = Math.min(font.width(phase), right - tx);
+        drawClipped(g, phase, tx, y + 3, textW, EditorTheme.ACCENT_HI);
+        int lineX = tx + textW + 4;
+        if (lineX < right) {
+            EditorTheme.rect(g, lineX, y + 6, right - lineX, 1, EditorTheme.DIVIDER);
+        }
+    }
+
+    private static int flowContentHeight(@Nonnull TraceRecord r) {
+        int h = 0;
+        for (int i = 0; i < r.steps.size(); i++) {
+            h += ROW_H + (startsGroup(r, i) ? GROUP_H : 0);
+        }
+        return h;
+    }
+
+    /**
+     * 嵌套的一击：在父记录里找到标着「这里另起一次伤害」的那一行
+     */
+    @Nonnull
+    private static Component nestedLine(@Nonnull TraceRecord r) {
+        for (TraceRecord p : DamageTraceClient.records()) {
+            if (p.id != r.parentId) {
+                continue;
+            }
+            for (int i = 0; i < p.steps.size(); i++) {
+                if (p.steps.get(i).order() == r.parentOrder) {
+                    return Component.translatable("battlecorrection.trace.ui.nested", i + 1);
+                }
+            }
+        }
+        return Component.translatable("battlecorrection.trace.ui.nested_unknown");
     }
 
     private static int barPx(float v, float max, int width) {
@@ -453,6 +520,10 @@ public class DamageTraceScreen extends Screen {
         List<Component> lines = new ArrayList<>();
         lines.add(s.what());
         lines.add(Component.translatable("battlecorrection.trace.ui.row_who", s.who()));
+        if (!s.phase().getString().isEmpty()) {
+            lines.add(s.tag().getString().isEmpty() ? s.phase()
+                    : Component.empty().append(s.phase()).append(" · ").append(s.tag()));
+        }
         lines.add(Component.translatable("battlecorrection.trace.ui.row_values", TraceMath.fmt(s.before()), TraceMath.fmt(s.after())));
         if (!s.hover().isEmpty()) {
             lines.add(CommonComponents.EMPTY);
@@ -506,8 +577,7 @@ public class DamageTraceScreen extends Screen {
         int listMax = Math.max(0, visible.size() * ITEM_H - (listH - 4));
         listScroll = Math.max(0, Math.min(listScroll, listMax));
         TraceRecord r = selected();
-        int rows = r == null ? 0 : r.steps.size();
-        int flowMax = Math.max(0, rows * ROW_H - (flowH - 4));
+        int flowMax = Math.max(0, (r == null ? 0 : flowContentHeight(r)) - (flowH - 4));
         flowScroll = Math.max(0, Math.min(flowScroll, flowMax));
     }
 

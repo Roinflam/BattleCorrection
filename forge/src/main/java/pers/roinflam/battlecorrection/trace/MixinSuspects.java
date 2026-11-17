@@ -16,6 +16,7 @@ import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -65,6 +66,18 @@ public final class MixinSuspects {
         SOURCE;
 
         public static final Set<Kind> CHANGING = EnumSet.of(BODY, HEAD_CANCEL, RETURN_CANCEL, RETURN_MODIFY);
+
+        /**
+         * 界面上的注入位置：开头 / 返回处 / 方法体内
+         */
+        @Nonnull
+        public Component where() {
+            return Component.translatable("battlecorrection.trace.inject." + switch (this) {
+                case HEAD_CANCEL -> "head";
+                case RETURN_CANCEL, RETURN_MODIFY -> "return";
+                default -> "body";
+            });
+        }
     }
 
     private enum Side {
@@ -148,13 +161,14 @@ public final class MixinSuspects {
     /**
      * 一条嫌疑：哪个模组的哪个 mixin 用什么方式往哪一段里注入过
      */
-    public record Hit(@Nonnull String mod, @Nonnull String mixin, @Nonnull Spot spot, @Nonnull String how) {
+    public record Hit(@Nonnull String mod, @Nonnull String mixin, @Nonnull Spot spot, @Nonnull String how, @Nonnull Kind kind,
+                      int priority) {
     }
 
     private record Ref(@Nonnull String target, @Nonnull Kind kind, @Nonnull String how) {
     }
 
-    private record Merged(String mixin, List<Ref> refs) {
+    private record Merged(String mixin, int priority, List<Ref> refs) {
     }
 
     private static final Map<Class<?>, List<Merged>> CACHE = new ConcurrentHashMap<>();
@@ -189,7 +203,8 @@ public final class MixinSuspects {
                         for (Ref r : m.refs) {
                             if (allowed.contains(r.kind) && matches(r.target, t.names)
                                     && seen.add(m.mixin + "|" + q.spot + "|" + r.how)) {
-                                hits.add(new Hit(ModNames.ofMixinClass(m.mixin).display(), m.mixin, q.spot, r.how));
+                                hits.add(new Hit(ModNames.ofMixinClass(m.mixin).display(), m.mixin, q.spot, r.how, r.kind,
+                                        m.priority));
                             }
                         }
                     }
@@ -261,7 +276,7 @@ public final class MixinSuspects {
     @Nonnull
     private static List<Merged> scan(@Nonnull Class<?> c) {
         return CACHE.computeIfAbsent(c, cls -> {
-            Set<String> mixins = new LinkedHashSet<>();
+            Map<String, Integer> mixins = new LinkedHashMap<>();
             Method[] methods;
             try {
                 methods = cls.getDeclaredMethods();
@@ -277,13 +292,14 @@ public final class MixinSuspects {
                 }
                 for (Annotation a : annotations) {
                     if (a.annotationType().getName().equals(MIXIN_MERGED)) {
-                        mixins.add(String.valueOf(invoke(a, "mixin")));
+                        mixins.putIfAbsent(String.valueOf(invoke(a, "mixin")),
+                                invoke(a, "priority") instanceof Integer p ? p : -1);
                     }
                 }
             }
             List<Merged> list = new ArrayList<>();
-            for (String mixin : mixins) {
-                list.add(new Merged(mixin, TARGETS.computeIfAbsent(mixin, MixinSuspects::readTargets)));
+            for (Map.Entry<String, Integer> e : mixins.entrySet()) {
+                list.add(new Merged(e.getKey(), e.getValue(), TARGETS.computeIfAbsent(e.getKey(), MixinSuspects::readTargets)));
             }
             return list;
         });

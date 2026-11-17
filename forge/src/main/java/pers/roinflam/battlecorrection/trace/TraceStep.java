@@ -16,9 +16,18 @@ import java.util.List;
  * @param before 这一步之前的数值
  * @param after  这一步之后的数值
  * @param hover  悬停提示（类名、公式、嫌疑名单）
+ * @param phase  发生在哪个事件 / 哪个方法里，界面按它分组
+ * @param tag    监听优先级，或 mixin 的注入位置和 priority；取不到为空
+ * @param order  执行先后。服务端事后补的行按它插回实际发生的位置，嵌套的一击也按它找到父记录里的那一行
  */
 public record TraceStep(@Nonnull Kind kind, @Nonnull Component who, @Nonnull Component what,
-                        float before, float after, @Nonnull List<Component> hover) {
+                        float before, float after, @Nonnull List<Component> hover,
+                        @Nonnull Component phase, @Nonnull Component tag, int order) {
+
+    public TraceStep(@Nonnull Kind kind, @Nonnull Component who, @Nonnull Component what,
+                     float before, float after, @Nonnull List<Component> hover) {
+        this(kind, who, what, before, after, hover, Component.empty(), Component.empty(), 0);
+    }
 
     public enum Kind {
         /**
@@ -58,12 +67,30 @@ public record TraceStep(@Nonnull Kind kind, @Nonnull Component who, @Nonnull Com
         return after - before;
     }
 
+    @Nonnull
+    public TraceStep at(@Nonnull Component phase, @Nonnull Component tag) {
+        return new TraceStep(kind, who, what, before, after, hover, phase, tag, order);
+    }
+
+    @Nonnull
+    public TraceStep withOrder(int order) {
+        return new TraceStep(kind, who, what, before, after, hover, phase, tag, order);
+    }
+
+    @Nonnull
+    public TraceStep shifted(float d) {
+        return new TraceStep(kind, who, what, before + d, after + d, hover, phase, tag, order);
+    }
+
     public void write(@Nonnull FriendlyByteBuf buf, boolean withHover) {
         buf.writeByte(kind.ordinal());
         buf.writeComponent(who);
         buf.writeComponent(what);
         buf.writeFloat(before);
         buf.writeFloat(after);
+        buf.writeComponent(phase);
+        buf.writeComponent(tag);
+        buf.writeVarInt(order);
         List<Component> lines = withHover ? hover : List.of();
         buf.writeVarInt(lines.size());
         for (Component line : lines) {
@@ -78,11 +105,14 @@ public record TraceStep(@Nonnull Kind kind, @Nonnull Component who, @Nonnull Com
         Component what = buf.readComponent();
         float before = buf.readFloat();
         float after = buf.readFloat();
+        Component phase = buf.readComponent();
+        Component tag = buf.readComponent();
+        int order = buf.readVarInt();
         int n = Math.min(buf.readVarInt(), 64);
         List<Component> hover = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {
             hover.add(buf.readComponent());
         }
-        return new TraceStep(kind, who, what, before, after, hover);
+        return new TraceStep(kind, who, what, before, after, hover, phase, tag, order);
     }
 }
