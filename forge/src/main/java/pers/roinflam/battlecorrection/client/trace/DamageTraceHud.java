@@ -30,6 +30,7 @@ public final class DamageTraceHud implements IGuiOverlay {
     private static final int HEADER_H = 12;
     private static final int ENTRY_H = 21;
     private static final int LINE = 10;
+    private static final int DELTA_GAP = 4;
     private static final int MIN_W = 150;
     private static final int MAX_W = 220;
     /**
@@ -130,7 +131,8 @@ public final class DamageTraceHud implements IGuiOverlay {
         if (indent > 0) {
             g.drawString(font, "↳", x + indent - DamageTraceScreen.INDENT, y + 1, EditorTheme.TEXT_DIM, false);
         }
-        String start = TraceMath.fmt(DamageTraceScreen.summarize(r).dealt());
+        DamageTraceScreen.Summary sum = DamageTraceScreen.summarize(r);
+        String start = TraceMath.fmt(sum.dealt());
         String value = applied ? start + " → " + TraceMath.fmt(DamageTraceScreen.dealt(r)) : start + " → 0";
         int valueColor = applied ? (out ? DamageTraceScreen.COLOR_UP : EditorTheme.DANGER) : EditorTheme.TEXT_DIM;
         int vw = font.width(value);
@@ -150,14 +152,22 @@ public final class DamageTraceHud implements IGuiOverlay {
         } else {
             detail = Component.translatable("battlecorrection.trace.hud.biggest", DamageTraceScreen.subject(big), big.what());
         }
-        // 改动量单独右对齐，说明太长时只截说明，数字总能看全
-        int dw = 0;
-        if (big != null) {
-            String delta = TraceMath.signed(big.delta());
-            dw = font.width(delta) + 4;
-            g.drawString(font, delta, x + w - font.width(delta), y + 1 + LINE, accent, false);
+        // 右边列加、减各自的合计，这样上一行的初始值加上它们正好等于最终值；说明太长时只截说明
+        int dx = x + w;
+        if (sum.down() < 0F) {
+            dx = drawDelta(g, font, sum.down(), dx, y + 1 + LINE, DamageTraceScreen.COLOR_DOWN);
         }
-        drawClipped(g, font, detail, x + indent, y + 1 + LINE, w - indent - dw, EditorTheme.TEXT_MUTED);
+        if (sum.up() > 0F) {
+            dx = drawDelta(g, font, sum.up(), dx, y + 1 + LINE, DamageTraceScreen.COLOR_UP);
+        }
+        drawClipped(g, font, detail, x + indent, y + 1 + LINE, dx - x - indent, EditorTheme.TEXT_MUTED);
+    }
+
+    private static int drawDelta(@Nonnull GuiGraphics g, @Nonnull Font font, float delta, int right, int y, int color) {
+        String text = TraceMath.signed(delta);
+        int left = right - font.width(text);
+        g.drawString(font, text, left, y, color, false);
+        return left - DELTA_GAP;
     }
 
     /**
