@@ -57,6 +57,10 @@ public final class CallerInfo {
                 if (name.startsWith(SELF_PACKAGE) || name.startsWith(SELF_MIXIN_PACKAGE)) {
                     continue;
                 }
+                // 到服务端主循环为止：再往下是代跑任务队列、驱动 tick 的东西，不是这次伤害的发起者
+                if (net.minecraft.server.MinecraftServer.class.isAssignableFrom(c)) {
+                    break;
+                }
                 ModNames.Owner owner = ModNames.ofClass(c);
                 if (owner.vanilla()) {
                     if (firstVanilla == null && !name.startsWith("java.") && !name.startsWith("jdk.")
