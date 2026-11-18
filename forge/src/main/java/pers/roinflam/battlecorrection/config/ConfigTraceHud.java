@@ -19,6 +19,7 @@ public class ConfigTraceHud {
     public static final ForgeConfigSpec.IntValue OFFSET_X;
     public static final ForgeConfigSpec.IntValue OFFSET_Y;
     public static final ForgeConfigSpec.BooleanValue DETAIL_VIEW;
+    public static final ForgeConfigSpec.BooleanValue CURRENT_ATTACK_ONLY;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -70,6 +71,15 @@ public class ConfigTraceHud {
                         "[中文] 伤害流水界面默认使用详细视图（显示事件和方法原名、mixin 优先级）"
                 )
                 .define("detailView", false);
+
+        CURRENT_ATTACK_ONLY = builder
+                .comment(
+                        "[EN] Show only the latest attack: when a new attack arrives, the panel and the list drop the previous one",
+                        "     Dealt and received damage each keep their latest attack. false = keep the recent history",
+                        "[中文] 只看本次攻击：新的一次攻击到来时，面板和列表不再显示上一次",
+                        "     打出和受到的伤害各保留最近一次。false = 保留最近的历史记录"
+                )
+                .define("currentAttackOnly", true);
 
         builder.pop();
         SPEC = builder.build();

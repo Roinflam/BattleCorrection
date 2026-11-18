@@ -49,6 +49,21 @@ public final class TraceRecord {
      * 嵌套的一击：父记录里标出「这里另起一次伤害」那一行的 order，没有为 -1
      */
     public int parentOrder = -1;
+    /**
+     * 同一次攻击（一条根记录、它引出的连锁伤害，以及同一发起者相邻几刻内的其他根记录）共用一个编号
+     */
+    public int attackId;
+    /**
+     * 连锁层数，根记录为 0
+     */
+    public int depth;
+    /**
+     * 这次攻击第一条根记录的攻击者和目标，客户端据此把整次攻击归到「打出」或「受到」
+     */
+    @Nullable
+    public UUID rootAttackerId;
+    @Nonnull
+    public UUID rootVictimId = new UUID(0, 0);
     public long gameTime;
     @Nullable
     public UUID attackerId;
@@ -120,6 +135,13 @@ public final class TraceRecord {
         buf.writeVarInt(id);
         buf.writeVarInt(parentId);
         buf.writeVarInt(parentOrder);
+        buf.writeVarInt(attackId);
+        buf.writeVarInt(depth);
+        buf.writeBoolean(rootAttackerId != null);
+        if (rootAttackerId != null) {
+            buf.writeUUID(rootAttackerId);
+        }
+        buf.writeUUID(rootVictimId);
         buf.writeLong(gameTime);
         buf.writeBoolean(attackerId != null);
         if (attackerId != null) {
@@ -162,6 +184,12 @@ public final class TraceRecord {
         r.id = buf.readVarInt();
         r.parentId = buf.readVarInt();
         r.parentOrder = buf.readVarInt();
+        r.attackId = buf.readVarInt();
+        r.depth = buf.readVarInt();
+        if (buf.readBoolean()) {
+            r.rootAttackerId = buf.readUUID();
+        }
+        r.rootVictimId = buf.readUUID();
         r.gameTime = buf.readLong();
         if (buf.readBoolean()) {
             r.attackerId = buf.readUUID();

@@ -85,6 +85,8 @@ public class ConfigBattle {
     public static final ForgeConfigSpec.BooleanValue DAMAGE_TRACE_OP_ONLY;
     public static final ForgeConfigSpec.IntValue DAMAGE_TRACE_MAX_MINUTES;
     public static final ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> DAMAGE_TRACE_MOD_NAMES;
+    public static final ForgeConfigSpec.IntValue DAMAGE_TRACE_MERGE_TICKS;
+    public static final ForgeConfigSpec.IntValue DAMAGE_TRACE_MAX_DEPTH;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -491,6 +493,24 @@ public class ConfigBattle {
                 )
                 .defineListAllowEmpty(java.util.List.of("damageTraceModNames"), java.util.List::of,
                         o -> o instanceof String str && str.indexOf('=') > 0);
+
+        DAMAGE_TRACE_MERGE_TICKS = builder
+                .comment(
+                        "[EN] Hits started by the same attacker within this many ticks of the first one count as one attack",
+                        "     (sweeps, area attacks and shotgun pellets landing on several targets). 0 = only the same tick",
+                        "[中文] 同一发起者在第一击之后多少游戏刻内打出的伤害算作同一次攻击",
+                        "     （横扫、范围攻击、霰弹同时命中多个目标）。0 = 只合并同一游戏刻"
+                )
+                .defineInRange("damageTraceMergeTicks", 1, 0, 20);
+
+        DAMAGE_TRACE_MAX_DEPTH = builder
+                .comment(
+                        "[EN] How many levels of chained damage are recorded one by one (damage dealt while another damage is being resolved)",
+                        "     Deeper levels are summarized as a single line in the level above",
+                        "[中文] 连锁伤害（一次伤害结算过程中又引出的伤害）逐条记录的层数",
+                        "     超出的层合并为上一层里的一行说明"
+                )
+                .defineInRange("damageTraceMaxDepth", 8, 1, 32);
 
         builder.pop();
 

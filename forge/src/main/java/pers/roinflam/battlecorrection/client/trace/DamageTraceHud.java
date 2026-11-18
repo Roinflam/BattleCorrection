@@ -52,8 +52,9 @@ public final class DamageTraceHud implements IGuiOverlay {
             return;
         }
         boolean tracing = DamageTraceClient.secondsLeft() > 0;
-        List<TraceRecord> records = DamageTraceClient.records();
-        long lastAt = records.isEmpty() ? 0L : records.get(0).receivedAt;
+        List<TraceRecord> all = DamageTraceClient.records();
+        long lastAt = all.isEmpty() ? 0L : all.get(0).receivedAt;
+        List<TraceRecord> records = DamageTraceClient.view();
         if (!tracing && System.currentTimeMillis() - Math.max(lastAt, DamageTraceClient.activeUntil()) > LINGER_MS) {
             return;
         }
@@ -125,9 +126,9 @@ public final class DamageTraceHud implements IGuiOverlay {
         int accent = big != null ? DamageTraceScreen.colorOf(big) : EditorTheme.TEXT_DIM;
         EditorTheme.rect(g, x - 4, y + 1, 2, ENTRY_H - 3, accent);
 
-        int indent = r.parentId >= 0 ? 8 : 0;
+        int indent = DamageTraceScreen.indentOf(r);
         if (indent > 0) {
-            g.drawString(font, "↳", x, y + 1, EditorTheme.TEXT_DIM, false);
+            g.drawString(font, "↳", x + indent - DamageTraceScreen.INDENT, y + 1, EditorTheme.TEXT_DIM, false);
         }
         String start = TraceMath.fmt(DamageTraceScreen.summarize(r).dealt());
         String value = applied ? start + " → " + TraceMath.fmt(DamageTraceScreen.dealt(r)) : start + " → 0";

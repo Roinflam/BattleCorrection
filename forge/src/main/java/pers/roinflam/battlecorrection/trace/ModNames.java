@@ -42,10 +42,7 @@ public final class ModNames {
             if ("battlecorrection".equals(id)) {
                 return Component.translatable("battlecorrection.trace.who.self");
             }
-            // 英文名的模组（jar 名没带中文前缀）可以在语言文件里补译名，没有就照原样
-            if (display.chars().noneMatch(ch -> Character.UnicodeScript.of(ch) == Character.UnicodeScript.HAN)) {
-                return Component.translatableWithFallback("battlecorrection.trace.modname." + id, display);
-            }
+            // 译名只认服务端配置和 jar 名方括号，本模组不内置别的模组的叫法
             return Component.literal(display);
         }
     }

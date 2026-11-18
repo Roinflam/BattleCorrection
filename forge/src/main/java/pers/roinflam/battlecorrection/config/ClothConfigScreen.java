@@ -582,6 +582,26 @@ public class ClothConfigScreen {
                 .setSaveConsumer(ConfigBattle.DAMAGE_TRACE_MAX_MINUTES::set)
                 .build());
 
+        debugCategory.addEntry(entryBuilder.startIntField(
+                        Component.translatable("config.battlecorrection.damageTraceMergeTicks"),
+                        ConfigBattle.DAMAGE_TRACE_MERGE_TICKS.get())
+                .setDefaultValue(1)
+                .setMin(0)
+                .setMax(20)
+                .setTooltip(Component.translatable("config.battlecorrection.damageTraceMergeTicks.tooltip"))
+                .setSaveConsumer(ConfigBattle.DAMAGE_TRACE_MERGE_TICKS::set)
+                .build());
+
+        debugCategory.addEntry(entryBuilder.startIntField(
+                        Component.translatable("config.battlecorrection.damageTraceMaxDepth"),
+                        ConfigBattle.DAMAGE_TRACE_MAX_DEPTH.get())
+                .setDefaultValue(8)
+                .setMin(1)
+                .setMax(32)
+                .setTooltip(Component.translatable("config.battlecorrection.damageTraceMaxDepth.tooltip"))
+                .setSaveConsumer(ConfigBattle.DAMAGE_TRACE_MAX_DEPTH::set)
+                .build());
+
         ConfigCategory traceCategory = builder.getOrCreateCategory(
                 Component.translatable("config.battlecorrection.category.damageTrace"));
 
@@ -591,6 +611,14 @@ public class ClothConfigScreen {
                 .setDefaultValue(true)
                 .setTooltip(Component.translatable("config.battlecorrection.damageTracePanel.tooltip"))
                 .setSaveConsumer(ConfigTraceHud.ENABLED::set)
+                .build());
+
+        traceCategory.addEntry(entryBuilder.startBooleanToggle(
+                        Component.translatable("config.battlecorrection.damageTraceCurrentOnly"),
+                        ConfigTraceHud.CURRENT_ATTACK_ONLY.get())
+                .setDefaultValue(true)
+                .setTooltip(Component.translatable("config.battlecorrection.damageTraceCurrentOnly.tooltip"))
+                .setSaveConsumer(ConfigTraceHud.CURRENT_ATTACK_ONLY::set)
                 .build());
 
         traceCategory.addEntry(entryBuilder.startEnumSelector(

@@ -34,6 +34,7 @@ import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.living.ShieldBlockEvent;
 import net.minecraftforge.event.entity.player.CriticalHitEvent;
 import net.minecraftforge.server.ServerLifecycleHooks;
+import pers.roinflam.battlecorrection.config.ConfigBattle;
 import pers.roinflam.battlecorrection.mixin.trace.LivingEntityTraceAccessor;
 import pers.roinflam.battlecorrection.network.ModNetwork;
 import pers.roinflam.battlecorrection.trace.compat.ModTraces;
@@ -82,6 +83,32 @@ public final class DamageTracer {
     private static final Map<UUID, Map<UUID, Long>> WATCHERS = new HashMap<>();
 
     private static int nextId = 1;
+    private static int nextAttackId = 1;
+    /**
+     * 单次攻击最多逐条记录多少条，超出的连锁伤害只在上一层里记一行数量
+     */
+    static final int MAX_RECORDS_PER_ATTACK = 64;
+
+    private record AttackKey(UUID id, boolean byAttacker) {
+    }
+
+    private static final class Attack {
+        final int id;
+        final long firstTick;
+        @Nullable
+        final UUID attacker;
+        final UUID victim;
+        int records;
+
+        Attack(int id, long firstTick, @Nullable UUID attacker, UUID victim) {
+            this.id = id;
+            this.firstTick = firstTick;
+            this.attacker = attacker;
+            this.victim = victim;
+        }
+    }
+
+    private static final Map<AttackKey, Attack> ATTACKS = new HashMap<>();
 
     /**
      * 每条流水收尾时回调一次（测试台和以后导出日志用）
@@ -211,6 +238,21 @@ public final class DamageTracer {
         float parentCur;
         @Nullable
         Ph parentPh;
+        int depth;
+        @Nullable
+        Attack attack;
+        /**
+         * 超出层数或条数上限、没有单独记录的连锁伤害次数，在第一次出现的位置记一行
+         */
+        int hidden;
+        int hiddenKey;
+        float hiddenCur;
+        @Nullable
+        Ph hiddenPh;
+        /**
+         * 还没进 actuallyHurt 时同一目标身上嵌套伤害掉的血（攻击判定事件里另打一次这类）
+         */
+        float preLoss;
 
         Frame(LivingEntity victim, DamageSource source, int layer) {
             this.victim = victim;
@@ -345,6 +387,7 @@ public final class DamageTracer {
 
     public static synchronized void clearAll() {
         WATCHERS.clear();
+        ATTACKS.clear();
         setActive(false);
     }
 
@@ -392,13 +435,75 @@ public final class DamageTracer {
         if (up != null && up.target != victim && up.target != null) {
             up = null;
         }
+        Frame parent = recordedBelow(ctx, f);
+        if (parent != null && parent.attack != null
+                && (parent.depth >= maxDepth() || parent.attack.records >= MAX_RECORDS_PER_ATTACK)) {
+            hide(parent);
+            return;
+        }
         if (up == null) {
             Breakdown b = ModTraces.describe(src, victim, amount);
             if (b != null) {
                 up = new Upstream(victim, b.amount(), b.steps(), b.source(), b.direct());
             }
         }
-        begin(ctx, f, amount, up);
+        begin(ctx, f, parent, amount, up);
+    }
+
+    @Nullable
+    private static Frame recordedBelow(@Nonnull Ctx ctx, @Nonnull Frame f) {
+        for (Frame below : ctx.stack) {
+            if (below != f && below.rec != null) {
+                return below;
+            }
+        }
+        return null;
+    }
+
+    private static void hide(@Nonnull Frame parent) {
+        if (parent.hidden++ == 0) {
+            parent.hiddenPh = here(parent);
+            parent.hiddenKey = reserve(parent);
+            parent.hiddenCur = parent.cur;
+        }
+    }
+
+    private static int maxDepth() {
+        try {
+            return ConfigBattle.DAMAGE_TRACE_MAX_DEPTH.get();
+        } catch (IllegalStateException e) {
+            return 8;
+        }
+    }
+
+    private static int mergeTicks() {
+        try {
+            return ConfigBattle.DAMAGE_TRACE_MERGE_TICKS.get();
+        } catch (IllegalStateException e) {
+            return 1;
+        }
+    }
+
+    /**
+     * 根记录归到哪次攻击：同一发起者（没有攻击者时按目标）在第一击之后 mergeTicks 刻内的根记录并成一次。
+     * 按服务器刻算，各世界的 gameTime 不一定一致
+     */
+    @Nonnull
+    private static synchronized Attack attackFor(@Nonnull LivingEntity victim, @Nullable Entity attacker) {
+        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+        long now = server != null ? server.getTickCount() : victim.level().getGameTime();
+        int window = mergeTicks();
+        AttackKey key = attacker != null ? new AttackKey(attacker.getUUID(), true) : new AttackKey(victim.getUUID(), false);
+        Attack a = ATTACKS.get(key);
+        if (a != null && now >= a.firstTick && now - a.firstTick <= window && a.records < MAX_RECORDS_PER_ATTACK) {
+            return a;
+        }
+        if (ATTACKS.size() > 256) {
+            ATTACKS.values().removeIf(old -> now - old.firstTick > window || now < old.firstTick);
+        }
+        a = new Attack(nextAttackId++, now, attacker != null ? attacker.getUUID() : null, victim.getUUID());
+        ATTACKS.put(key, a);
+        return a;
     }
 
     public static void hurtReturn(@Nonnull LivingEntity victim, boolean result, int layer) {
@@ -435,25 +540,31 @@ public final class DamageTracer {
         }
     }
 
-    private static void begin(@Nonnull Ctx ctx, @Nonnull Frame f, float amount, @Nullable Upstream up) {
+    private static void begin(@Nonnull Ctx ctx, @Nonnull Frame f, @Nullable Frame below, float amount, @Nullable Upstream up) {
         LivingEntity victim = f.victim;
         DamageSource src = f.source;
+        Entity attacker = src.getEntity();
         TraceRecord r = new TraceRecord();
         f.rec = r;
         r.id = nextId++;
-        for (Frame below : ctx.stack) {
-            if (below != f && below.rec != null) {
-                r.parentId = below.rec.id;
-                f.parent = below;
-                f.parentPh = here(below);
-                f.parentKey = reserve(below);
-                f.parentCur = below.cur;
-                r.parentOrder = f.parentKey;
-                break;
-            }
+        if (below != null && below.rec != null && below.attack != null) {
+            r.parentId = below.rec.id;
+            f.parent = below;
+            f.parentPh = here(below);
+            f.parentKey = reserve(below);
+            f.parentCur = below.cur;
+            r.parentOrder = f.parentKey;
+            f.depth = below.depth + 1;
+            f.attack = below.attack;
+        } else {
+            f.attack = attackFor(victim, attacker);
         }
+        f.attack.records++;
+        r.attackId = f.attack.id;
+        r.depth = f.depth;
+        r.rootAttackerId = f.attack.attacker;
+        r.rootVictimId = f.attack.victim;
         r.gameTime = victim.level().getGameTime();
-        Entity attacker = src.getEntity();
         Entity direct = src.getDirectEntity();
         r.attackerId = attacker != null ? attacker.getUUID() : null;
         r.victimId = victim.getUUID();
@@ -509,10 +620,15 @@ public final class DamageTracer {
 
     private static void finish(@Nonnull Ctx ctx, @Nonnull Frame f, boolean result, boolean broken) {
         float healthNow = f.victim.getHealth();
-        // 嵌套的 hurt 打在同一个目标身上，掉的血要从外层对账里扣掉
+        // 嵌套的 hurt 打在同一个目标身上，掉的血要从外层对账里扣掉。外层还没进 actuallyHurt 时
+        // 记进 preLoss：那时外层还没取 healthAtActually，只影响「没走到扣血」那几条路
         for (Frame below : ctx.stack) {
-            if (below.victim == f.victim && below.reachedActually && !below.finishedActually) {
-                below.childLoss += f.health0 - healthNow;
+            if (below.victim == f.victim && !below.finishedActually) {
+                if (below.reachedActually) {
+                    below.childLoss += f.health0 - healthNow;
+                } else {
+                    below.preLoss += f.health0 - healthNow;
+                }
                 break;
             }
         }
@@ -524,7 +640,7 @@ public final class DamageTracer {
         r.victimHealthAfter = healthNow;
         // hurt 在开头被别的模组取消时我们的 RETURN 不会跑（帧悬空），或者外层照常返回但原因说不清；
         // 只要血没掉，就按「谁在 hurt 里注入了可取消的开头」归因
-        if (!f.reachedActually && TraceMath.close(f.health0 - healthNow - f.childLoss, 0F)
+        if (!f.reachedActually && TraceMath.close(f.health0 - healthNow - f.childLoss - f.preLoss, 0F)
                 && (broken || reasonUnknown(f))) {
             List<MixinSuspects.Hit> hits = atLayer(f, f.layer,
                     new MixinSuspects.Query(Spot.HURT, Set.of(MixinSuspects.Kind.HEAD_CANCEL), NONE));
@@ -544,11 +660,11 @@ public final class DamageTracer {
             r.outcome = TraceRecord.Outcome.INCOMPLETE;
             r.outcomeText = Component.translatable("battlecorrection.trace.outcome.incomplete");
             r.reconciled = false;
-            r.healthLoss = f.health0 - healthNow - f.childLoss;
+            r.healthLoss = f.health0 - healthNow - f.childLoss - f.preLoss;
         } else if (!f.reachedActually) {
             r.outcome = TraceRecord.Outcome.NO_DAMAGE;
             r.outcomeText = noDamageReason(f);
-            r.healthLoss = f.health0 - healthNow - f.childLoss;
+            r.healthLoss = f.health0 - healthNow - f.childLoss - f.preLoss;
             r.reconciled = TraceMath.close(r.healthLoss, 0F);
             r.mismatch = r.healthLoss;
             if (r.steps.isEmpty() || !TraceMath.close(f.cur, 0F)) {
@@ -578,6 +694,12 @@ public final class DamageTracer {
         TraceRecord r = f.rec;
         if (r == null) {
             return;
+        }
+        if (f.hidden > 0 && f.hiddenPh != null) {
+            insert(f, f.hiddenKey, new TraceStep(TraceStep.Kind.INFO, Component.translatable("battlecorrection.trace.subj.chain"),
+                    Component.translatable("battlecorrection.trace.step.nested_hidden", f.hidden),
+                    f.hiddenCur, f.hiddenCur, List.of(Component.translatable("battlecorrection.trace.hover.nested_hidden",
+                    maxDepth(), MAX_RECORDS_PER_ATTACK))).at(f.hiddenPh.phase, f.hiddenPh.tag));
         }
         r.steps.sort(Comparator.comparingInt(TraceStep::order));
         Frame p = f.parent;

@@ -13,14 +13,21 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import pers.roinflam.battlecorrection.client.editor.ItemEditorClient;
+import pers.roinflam.battlecorrection.config.ConfigTraceHud;
 import pers.roinflam.battlecorrection.trace.TraceRecord;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -48,6 +55,70 @@ public final class DamageTraceClient {
     @Nonnull
     public static List<TraceRecord> records() {
         return new ArrayList<>(RECORDS);
+    }
+
+    /**
+     * 列表和面板要显示的记录：按攻击分组，新的一次在最上；组内根记录按发生先后，连锁伤害跟在引出它的那条下面。
+     * 只看本次时，打出、受到、其他各只留最近一次攻击
+     */
+    @Nonnull
+    public static List<TraceRecord> view() {
+        boolean currentOnly = ConfigTraceHud.CURRENT_ATTACK_ONLY.get();
+        Minecraft mc = Minecraft.getInstance();
+        UUID self = mc.player != null ? mc.player.getUUID() : null;
+        Map<Integer, List<TraceRecord>> groups = new LinkedHashMap<>();
+        int[] latest = {-1, -1, -1};
+        for (TraceRecord r : RECORDS) {
+            int bucket = bucket(r, self);
+            if (latest[bucket] < 0) {
+                latest[bucket] = r.attackId;
+            }
+            if (currentOnly && latest[bucket] != r.attackId) {
+                continue;
+            }
+            groups.computeIfAbsent(r.attackId, k -> new ArrayList<>()).add(r);
+        }
+        List<TraceRecord> out = new ArrayList<>();
+        for (List<TraceRecord> g : groups.values()) {
+            g.sort(Comparator.comparingInt(r -> r.id));
+            Map<Integer, List<TraceRecord>> children = new HashMap<>();
+            Set<Integer> ids = new HashSet<>();
+            for (TraceRecord r : g) {
+                ids.add(r.id);
+            }
+            List<TraceRecord> roots = new ArrayList<>();
+            for (TraceRecord r : g) {
+                if (r.parentId >= 0 && ids.contains(r.parentId)) {
+                    children.computeIfAbsent(r.parentId, k -> new ArrayList<>()).add(r);
+                } else {
+                    roots.add(r);
+                }
+            }
+            for (TraceRecord r : roots) {
+                walk(r, children, out);
+            }
+        }
+        return out;
+    }
+
+    private static void walk(@Nonnull TraceRecord r, @Nonnull Map<Integer, List<TraceRecord>> children, @Nonnull List<TraceRecord> out) {
+        out.add(r);
+        List<TraceRecord> kids = children.get(r.id);
+        if (kids != null) {
+            for (TraceRecord k : kids) {
+                walk(k, children, out);
+            }
+        }
+    }
+
+    /**
+     * 整次攻击归哪一类：0 自己打出，1 自己受到，2 与自己无关（在看别的玩家）
+     */
+    private static int bucket(@Nonnull TraceRecord r, @Nullable UUID self) {
+        if (self != null && self.equals(r.rootAttackerId) && !self.equals(r.rootVictimId)) {
+            return 0;
+        }
+        return self != null && self.equals(r.rootVictimId) ? 1 : 2;
     }
 
     @Nullable

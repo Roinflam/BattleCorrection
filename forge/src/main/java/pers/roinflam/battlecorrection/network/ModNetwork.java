@@ -35,7 +35,7 @@ public final class ModNetwork {
     /**
      * 协议版本，包格式变化时递增
      */
-    private static final String PROTOCOL_VERSION = "9";
+    private static final String PROTOCOL_VERSION = "10";
 
     /**
      * 通道实例

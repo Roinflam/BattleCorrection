@@ -70,6 +70,8 @@ public class DamageTraceScreen extends Screen {
     private boolean detail = ConfigTraceHud.DETAIL_VIEW.get();
     @Nullable
     private FlatButton viewButton;
+    @Nullable
+    private FlatButton scopeButton;
 
     // 布局（init 里算）
     private int px, py, pw, ph;
@@ -128,6 +130,18 @@ public class DamageTraceScreen extends Screen {
             rebuildWidgets();
         }).tooltip(Component.translatable("battlecorrection.trace.ui.view_hover"));
         addRenderableWidget(viewButton);
+        Component currentLabel = Component.translatable("battlecorrection.trace.ui.scope.current");
+        Component historyLabel = Component.translatable("battlecorrection.trace.ui.scope.history");
+        int cw = Math.max(font.width(currentLabel), font.width(historyLabel)) + 16;
+        boolean currentOnly = ConfigTraceHud.CURRENT_ATTACK_ONLY.get();
+        scopeButton = new FlatButton(viewButton.getX() - 2 - cw, detailY, cw, BUTTON_H, currentOnly ? currentLabel : historyLabel, () -> {
+            ConfigTraceHud.CURRENT_ATTACK_ONLY.set(!ConfigTraceHud.CURRENT_ATTACK_ONLY.get());
+            ConfigTraceHud.CURRENT_ATTACK_ONLY.save();
+            followLatest = true;
+            listScroll = 0;
+            rebuildWidgets();
+        }).tooltip(Component.translatable("battlecorrection.trace.ui.scope_hover"));
+        addRenderableWidget(scopeButton);
         int half = (listW - 2) / 2;
         addRenderableWidget(new FlatButton(listX, bottomButtonsY, half, BUTTON_H,
                 Component.translatable("battlecorrection.trace.ui.toggle"), this::toggleTracing)
@@ -155,7 +169,7 @@ public class DamageTraceScreen extends Screen {
         Minecraft mc = Minecraft.getInstance();
         UUID self = mc.player != null ? mc.player.getUUID() : null;
         visible = new ArrayList<>();
-        for (TraceRecord r : DamageTraceClient.records()) {
+        for (TraceRecord r : DamageTraceClient.view()) {
             boolean out = self != null && self.equals(r.attackerId) && !self.equals(r.victimId);
             boolean in = self != null && self.equals(r.victimId);
             if (filter == Filter.OUT && !out || filter == Filter.IN && !in) {
@@ -254,19 +268,27 @@ public class DamageTraceScreen extends Screen {
                 } else if (hover) {
                     EditorTheme.rect(g, listX + 2, y, listW - 4, ITEM_H, EditorTheme.BUTTON_BG);
                 }
-                int indent = r.parentId >= 0 ? 8 : 0;
+                int indent = indentOf(r);
                 int tx = listX + 7 + indent;
                 int tw = listW - 12 - indent;
                 boolean out = self != null && self.equals(r.attackerId) && !self.equals(r.victimId);
                 Component head = Component.translatable(out ? "battlecorrection.trace.chat.out" : "battlecorrection.trace.chat.in",
                         r.attacker, r.victim);
-                if (r.parentId >= 0) {
-                    g.drawString(font, "↳", listX + 6, y + 3, EditorTheme.TEXT_DIM, false);
+                if (r.depth > 0 || r.parentId >= 0) {
+                    // 每层一条竖线，层级多时一眼能看出谁挂在谁下面
+                    for (int d = 1; d * INDENT < indent; d++) {
+                        EditorTheme.rect(g, listX + 8 + (d - 1) * INDENT, y, 1, ITEM_H, EditorTheme.DIVIDER);
+                    }
+                    g.drawString(font, "↳", tx - 8, y + 3, EditorTheme.TEXT_DIM, false);
                 }
                 drawClipped(g, head, tx, y + 3, tw, sel ? EditorTheme.TEXT : EditorTheme.TEXT_MUTED);
                 Component value = r.outcome == TraceRecord.Outcome.APPLIED
                         ? Component.translatable("battlecorrection.trace.chat.value", TraceMath.fmt(dealt(r)), TraceMath.fmt(summarize(r).dealt))
                         : Component.translatable("battlecorrection.trace.chat.none", TraceMath.fmt(summarize(r).dealt));
+                int from = stepInParent(r);
+                if (from > 0) {
+                    value = Component.translatable("battlecorrection.trace.ui.list_nested", from).append(" · ").append(value);
+                }
                 int vColor = r.outcome == TraceRecord.Outcome.APPLIED ? (out ? COLOR_UP : COLOR_CANCEL) : COLOR_INFO;
                 drawClipped(g, value, tx, y + 13, tw - (r.reconciled ? 0 : font.width("⚠") + 4), vColor);
                 if (!r.reconciled) {
@@ -281,10 +303,17 @@ public class DamageTraceScreen extends Screen {
     @Nullable
     private List<Component> listTooltip(int mouseX, int mouseY) {
         TraceRecord r = listItemAt(mouseX, mouseY);
-        if (r == null || r.reconciled) {
+        if (r == null || r.reconciled && r.depth == 0 && r.parentId < 0) {
             return null;
         }
-        return List.of(Component.translatable("battlecorrection.trace.ui.mismatch_short", TraceMath.fmt(r.mismatch)));
+        List<Component> lines = new ArrayList<>();
+        if (r.depth > 0 || r.parentId >= 0) {
+            lines.add(nestedLine(r));
+        }
+        if (!r.reconciled) {
+            lines.add(Component.translatable("battlecorrection.trace.ui.mismatch_short", TraceMath.fmt(r.mismatch)));
+        }
+        return lines;
     }
 
     @Nullable
@@ -310,7 +339,8 @@ public class DamageTraceScreen extends Screen {
         Component head = r.direct.getString().isEmpty()
                 ? Component.translatable("battlecorrection.trace.ui.head", r.attacker, r.victim)
                 : Component.translatable("battlecorrection.trace.ui.head_direct", r.attacker, r.direct, r.victim);
-        int headW = viewButton != null ? viewButton.getX() - 6 - x : w;
+        FlatButton leftmost = scopeButton != null ? scopeButton : viewButton;
+        int headW = leftmost != null ? leftmost.getX() - 6 - x : w;
         drawClipped(g, head, x, detailY + (BUTTON_H - 8) / 2, headW, EditorTheme.TEXT);
         int y = detailY + BUTTON_H + 3;
         if (r.parentId >= 0) {
@@ -613,17 +643,39 @@ public class DamageTraceScreen extends Screen {
      */
     @Nonnull
     private static Component nestedLine(@Nonnull TraceRecord r) {
-        for (TraceRecord p : DamageTraceClient.records()) {
-            if (p.id != r.parentId) {
-                continue;
-            }
-            for (int i = 0; i < p.steps.size(); i++) {
-                if (p.steps.get(i).order() == r.parentOrder) {
-                    return Component.translatable("battlecorrection.trace.ui.nested", i + 1);
-                }
+        int level = Math.max(1, r.depth);
+        int from = stepInParent(r);
+        return from > 0 ? Component.translatable("battlecorrection.trace.ui.nested", level, from)
+                : Component.translatable("battlecorrection.trace.ui.nested_unknown", level);
+    }
+
+    /**
+     * 引出这条连锁伤害的是父记录里的第几行（从 1 数），父记录不在了返回 -1
+     */
+    static int stepInParent(@Nonnull TraceRecord r) {
+        if (r.parentId < 0) {
+            return -1;
+        }
+        TraceRecord p = DamageTraceClient.byId(r.parentId);
+        if (p == null) {
+            return -1;
+        }
+        for (int i = 0; i < p.steps.size(); i++) {
+            if (p.steps.get(i).order() == r.parentOrder) {
+                return i + 1;
             }
         }
-        return Component.translatable("battlecorrection.trace.ui.nested_unknown");
+        return -1;
+    }
+
+    static final int INDENT = 8;
+
+    /**
+     * 缩进按层数走，四层封顶，免得窄列表里只剩缩进
+     */
+    static int indentOf(@Nonnull TraceRecord r) {
+        int depth = r.depth > 0 ? r.depth : (r.parentId >= 0 ? 1 : 0);
+        return Math.min(depth, 4) * INDENT;
     }
 
     private static int barPx(float v, float max, int width) {
