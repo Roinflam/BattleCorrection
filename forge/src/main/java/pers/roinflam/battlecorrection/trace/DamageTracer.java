@@ -562,7 +562,9 @@ public final class DamageTracer {
             }
             boolean hurt = r.healthLoss > 0F || r.absorbed > 0F;
             r.outcome = hurt ? TraceRecord.Outcome.APPLIED : TraceRecord.Outcome.NO_DAMAGE;
-            r.outcomeText = hurt
+            r.outcomeText = r.dummy && hurt
+                    ? Component.translatable("battlecorrection.trace.outcome.dummy", TraceMath.fmt(r.healthLoss))
+                    : hurt
                     ? Component.translatable("battlecorrection.trace.outcome.applied", TraceMath.fmt(r.healthLoss), TraceMath.fmt(r.absorbed))
                     : Component.translatable("battlecorrection.trace.outcome.zero");
         }
@@ -845,12 +847,31 @@ public final class DamageTracer {
         float expectedLoss = h0 - expectedAfter;
         r.mismatch = r.healthLoss - expectedLoss;
         r.reconciled = TraceMath.close(r.healthLoss, expectedLoss);
+        // 训练假人（MmmMmmMmmMmm）把扣血拦下，只在头上显示「原版要写的血 - 当前血」；按这个数对账
+        if (!r.reconciled && isTrainingDummy(victim) && TraceMath.close(h1, h0)) {
+            float shown = expectedLoss;
+            for (HealthSet s : f.healthSets) {
+                if (s.owner() == null && !s.handler()) {
+                    shown = s.before() - s.value();
+                    break;
+                }
+            }
+            r.dummy = true;
+            r.healthLoss = shown;
+            r.mismatch = shown - expectedLoss;
+            r.reconciled = TraceMath.close(r.mismatch, 0F);
+            return;
+        }
         if (!r.reconciled && h1 > 0F && !f.healthSets.isEmpty()) {
             explainHealthSets(f, r.mismatch);
             float after = Math.max(0F, Math.min(victim.getMaxHealth(), h0 - f.cur));
             r.mismatch = r.healthLoss - (h0 - after);
             r.reconciled = TraceMath.close(r.mismatch, 0F);
         }
+    }
+
+    private static boolean isTrainingDummy(@Nonnull LivingEntity victim) {
+        return "dummmmmmy".equals(net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(victim.getType()).getNamespace());
     }
 
     public static void setHealthHead(@Nonnull LivingEntity victim, float value) {

@@ -86,6 +86,10 @@ public final class TraceRecord {
     public boolean reconciled;
     public float mismatch;
     /**
+     * 目标是训练假人：不真掉血，healthLoss 记的是它头上显示的伤害
+     */
+    public boolean dummy;
+    /**
      * 客户端收到的时刻（毫秒），不进网络包
      */
     public long receivedAt;
@@ -144,6 +148,7 @@ public final class TraceRecord {
         buf.writeComponent(outcomeText);
         buf.writeBoolean(reconciled);
         buf.writeFloat(mismatch);
+        buf.writeBoolean(dummy);
         int n = Math.min(steps.size(), maxSteps);
         buf.writeVarInt(n);
         for (int i = 0; i < n; i++) {
@@ -183,6 +188,7 @@ public final class TraceRecord {
         r.outcomeText = buf.readComponent();
         r.reconciled = buf.readBoolean();
         r.mismatch = buf.readFloat();
+        r.dummy = buf.readBoolean();
         int n = Math.min(buf.readVarInt(), MAX_STEPS);
         for (int i = 0; i < n; i++) {
             r.steps.add(TraceStep.read(buf));

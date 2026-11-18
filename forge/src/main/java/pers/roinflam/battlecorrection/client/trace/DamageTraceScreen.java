@@ -345,7 +345,7 @@ public class DamageTraceScreen extends Screen {
         parts.add(Component.translatable("battlecorrection.trace.ui.band.down", TraceMath.fmt(-sum.down)));
         colors.add(sum.down < 0F ? COLOR_DOWN : EditorTheme.TEXT_DIM);
         float lost = r.outcome == TraceRecord.Outcome.APPLIED ? dealt(r) : r.healthLoss + r.absorbed;
-        parts.add(Component.translatable("battlecorrection.trace.ui.band.final", TraceMath.fmt(lost)));
+        parts.add(Component.translatable(r.dummy ? "battlecorrection.trace.ui.band.final_dummy" : "battlecorrection.trace.ui.band.final", TraceMath.fmt(lost)));
         colors.add(EditorTheme.ACCENT_HI);
         String arrow = " → ";
         String mark = r.reconciled ? " ✔" : "";
@@ -489,7 +489,7 @@ public class DamageTraceScreen extends Screen {
         lines.add(r.reconciled
                 ? (killed(r) ? Component.translatable("battlecorrection.trace.ui.reconciled_kill", TraceMath.fmt(r.finalValue),
                 TraceMath.fmt(r.healthLoss + r.absorbed))
-                : Component.translatable("battlecorrection.trace.ui.reconciled", TraceMath.fmt(r.finalValue)))
+                : Component.translatable(r.dummy ? "battlecorrection.trace.ui.reconciled_dummy" : "battlecorrection.trace.ui.reconciled", TraceMath.fmt(r.finalValue)))
                 : Component.translatable("battlecorrection.trace.ui.mismatch", TraceMath.fmt(r.finalValue),
                 TraceMath.fmt(r.healthLoss), TraceMath.fmt(r.mismatch)));
         return lines;
