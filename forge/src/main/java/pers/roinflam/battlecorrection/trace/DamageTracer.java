@@ -429,13 +429,14 @@ public final class DamageTracer {
         ctx.stack.push(f);
         Upstream up = ctx.upstream;
         ctx.upstream = null;
-        if (!isTracked(victim, src)) {
+        // 被追踪的人引出的连锁伤害可能跟他本人无关（目标打自己、反伤给第三者），挂在有记录的上层下面照样记
+        Frame parent = recordedBelow(ctx, f);
+        if (parent == null && !isTracked(victim, src)) {
             return;
         }
         if (up != null && up.target != victim && up.target != null) {
             up = null;
         }
-        Frame parent = recordedBelow(ctx, f);
         if (parent != null && parent.attack != null
                 && (parent.depth >= maxDepth() || parent.attack.records >= MAX_RECORDS_PER_ATTACK)) {
             hide(parent);
@@ -2040,6 +2041,15 @@ public final class DamageTracer {
             for (Entity e : new Entity[]{victim, src.getEntity(), src.getDirectEntity()}) {
                 if (e != null) {
                     Map<UUID, Long> v = WATCHERS.get(e.getUUID());
+                    if (v != null) {
+                        viewers.addAll(v.keySet());
+                    }
+                }
+            }
+            // 连锁伤害的下层可能和被追踪的人无关（目标打自己、反伤给第三者），按整次攻击的发起者和目标也发一份
+            for (UUID id : new UUID[]{r.rootAttackerId, r.rootVictimId}) {
+                if (id != null) {
+                    Map<UUID, Long> v = WATCHERS.get(id);
                     if (v != null) {
                         viewers.addAll(v.keySet());
                     }
