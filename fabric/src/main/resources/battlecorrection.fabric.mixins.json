@@ -1,0 +1,23 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "pers.roinflam.battlecorrection.fabric.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "damage.FabricLivingEntityDamageMixin",
+    "damage.FabricPlayerDamageMixin",
+    "entity.FabricEntityPersistentDataMixin",
+    "event.FabricCamelJumpMixin",
+    "event.FabricEntitySectionManagerMixin",
+    "event.FabricHorseJumpMixin",
+    "event.FabricLivingEntityEventsMixin",
+    "event.FabricMagmaCubeJumpMixin",
+    "event.FabricPlayerEventsMixin",
+    "event.FabricPlayerListMixin",
+    "event.FabricServerLevelMixin",
+    "event.FabricSlimeJumpMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
