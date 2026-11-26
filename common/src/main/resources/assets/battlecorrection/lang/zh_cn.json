@@ -583,7 +583,7 @@
   "gui.battlecorrection.editor.templates.part.enchantments": "附魔",
   "gui.battlecorrection.editor.templates.part.attributes": "属性",
   "gui.battlecorrection.editor.templates.part.curio": "饰品栏标记",
-  "gui.battlecorrection.editor.templates.part.tags": "标签页那些",
+  "gui.battlecorrection.editor.templates.part.tags": "标签页设置",
   "gui.battlecorrection.editor.templates.part.other": "其他全部",
   "gui.battlecorrection.editor.templates.status.name_empty": "先给模板起个名字",
   "gui.battlecorrection.editor.templates.status.saved": "已保存模板：%s",
