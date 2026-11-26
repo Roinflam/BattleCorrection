@@ -3,7 +3,9 @@
   "minVersion": "0.8",
   "package": "pers.roinflam.battlecorrection.fabric.mixin",
   "compatibilityLevel": "JAVA_17",
-  "mixins": [],
+  "mixins": [
+    "trinkets.TrinketsApiMixin"
+  ],
   "injectors": {
     "defaultRequire": 0
   }
