@@ -1,0 +1,27 @@
+architectury {
+    common rootProject.enabled_platforms.split(',')
+}
+
+repositories {
+    maven { url 'https://repo.spongepowered.org/repository/maven-public/' }          // Mixin 注解
+    maven { url 'https://raw.githubusercontent.com/Fuzss/modresources/main/maven/' } // Forge Config API Port
+}
+
+dependencies {
+    // 不依赖 Fabric Loader 和 Architectury API：common 的编译类路径上只有原版和下面几个只给编译用的库，
+    // 写了 Forge / Fabric 的类当场编译不过
+
+    // Mixin、MixinExtras 只要注解；运行期 Fabric Loader 两个都自带，Forge 自带 Mixin
+    compileOnly "org.spongepowered:mixin:${rootProject.mixin_version}"
+    compileOnly(annotationProcessor("io.github.llamalad7:mixinextras-common:${rootProject.mixinextras_version}"))
+
+    // ForgeConfigSpec 两边类名相同（Forge 自带，Fabric 由 Forge Config API Port 提供）。
+    // FCAP 的 common 工件只带配置那几个类和 Night Config，Forge 的其他类照样不在类路径上
+    compileOnly "fuzs.forgeconfigapiport:forgeconfigapiport-common:${rootProject.fcap_version}"
+
+    // Cloth 的 common 工件是 intermediary 名，modCompileOnly 让 Loom 重映射成 Mojang 名；运行期由两个平台各自内嵌
+    modCompileOnly("me.shedaniel.cloth:cloth-config:${rootProject.cloth_version}") { transitive = false }
+
+    compileOnly "com.google.code.findbugs:jsr305:3.0.2"
+    compileOnly "org.jetbrains:annotations:24.1.0"
+}

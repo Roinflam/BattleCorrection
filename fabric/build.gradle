@@ -1,0 +1,91 @@
+plugins {
+    id 'com.github.johnrengelman.shadow'
+}
+
+architectury {
+    platformSetupLoomIde()
+    fabric()
+}
+
+configurations {
+    common {
+        canBeResolved = true
+        canBeConsumed = false
+    }
+    compileClasspath.extendsFrom common
+    runtimeClasspath.extendsFrom common
+    developmentFabric.extendsFrom common
+
+    // 打进 jar 的 common 代码走这里（插件自带的 shadow 配置是拿来排除文件的，别混用）
+    shadowBundle {
+        canBeResolved = true
+        canBeConsumed = false
+    }
+}
+
+repositories {
+    maven { url 'https://raw.githubusercontent.com/Fuzss/modresources/main/maven/' } // Forge Config API Port
+    maven { url 'https://maven.terraformersmc.com/releases/' }                        // Mod Menu、Trinkets
+}
+
+dependencies {
+    modImplementation "net.fabricmc:fabric-loader:${rootProject.fabric_loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${rootProject.fabric_api_version}"
+
+    // Cloth Config：jar-in-jar 内嵌，玩家不用另装
+    modApi("me.shedaniel.cloth:cloth-config-fabric:${rootProject.cloth_version}") {
+        exclude group: 'net.fabricmc.fabric-api'
+    }
+    include "me.shedaniel.cloth:cloth-config-fabric:${rootProject.cloth_version}"
+
+    // Forge Config API Port：提供 net.minecraftforge.common.ForgeConfigSpec，jar-in-jar 内嵌
+    modImplementation("fuzs.forgeconfigapiport:forgeconfigapiport-fabric:${rootProject.fcap_version}") {
+        exclude group: 'net.fabricmc.fabric-api'
+    }
+    include "fuzs.forgeconfigapiport:forgeconfigapiport-fabric:${rootProject.fcap_version}"
+
+    // Mod Menu、Trinkets：可选依赖，只编译，不打包、开发环境也不装（Trinkets 的 Cardinal Components 依赖不拉）
+    modCompileOnly("com.terraformersmc:modmenu:${rootProject.modmenu_version}") { transitive = false }
+    modCompileOnly("dev.emi:trinkets:${rootProject.trinkets_version}") { transitive = false }
+
+    common(project(path: ':common', configuration: 'namedElements')) { transitive false }
+    shadowBundle project(path: ':common', configuration: 'transformProductionFabric')
+}
+
+loom {
+    runs {
+        client {
+            runDir 'run/client'
+        }
+        server {
+            runDir 'run/server'
+            programArgs '--nogui'
+        }
+    }
+}
+
+processResources {
+    var props = [
+            mod_id           : rootProject.mod_id,
+            mod_name         : rootProject.mod_name,
+            version          : project.version,
+            mod_author       : rootProject.mod_author,
+            mod_license      : rootProject.mod_license,
+            minecraft_version: rootProject.minecraft_version,
+            fabric_loader_min: rootProject.fabric_loader_min,
+            fabric_api_version: rootProject.fabric_api_version
+    ]
+    inputs.properties props
+    filesMatching('fabric.mod.json') {
+        expand props
+    }
+}
+
+shadowJar {
+    configurations = [project.configurations.shadowBundle]
+    archiveClassifier = 'dev-shadow'
+}
+
+remapJar {
+    input.set shadowJar.archiveFile
+}

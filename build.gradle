@@ -25,6 +25,7 @@ subprojects {
     repositories {
         maven { url "https://maven.theillusivec4.top/" }   // Curios 饰品 API
         maven { url "https://maven.shedaniel.me/" }        // Cloth Config 配置界面 API
+        mavenCentral()
     }
 
     dependencies {
@@ -53,6 +54,10 @@ subprojects {
         it.options.encoding = "UTF-8"
     }
 
+    tasks.matching { it.name == 'check' }.configureEach {
+        dependsOn rootProject.tasks.named('checkSourceRules')
+    }
+
     publishing {
         publications {
             mavenJava(MavenPublication) {
@@ -62,3 +67,5 @@ subprojects {
         }
     }
 }
+
+apply from: 'tools/check_source_rules.gradle'

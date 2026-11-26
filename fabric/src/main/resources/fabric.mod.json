@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "${mod_id}",
+  "version": "${version}",
+  "name": "${mod_name}",
+  "description": "RPG combat enhancements: custom attributes, global damage adjustments and an item NBT editor.",
+  "authors": ["${mod_author}"],
+  "license": "${mod_license}",
+  "environment": "*",
+  "depends": {
+    "fabricloader": ">=${fabric_loader_min}",
+    "fabric-api": ">=${fabric_api_version}",
+    "minecraft": "${minecraft_version}",
+    "java": ">=17"
+  }
+}

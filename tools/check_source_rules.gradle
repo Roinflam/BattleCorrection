@@ -1,0 +1,98 @@
+// 源码规则检查（纯文本扫描，注释和字符串不算），平台模块编译前和 check 时都会跑，违反就构建失败。
+// common 的源码在 NeoForge / Fabric 的客户端和专用服上都要能加载，下面几条编译器管不到：
+// 1. common 里不许引用加载器和饰品栏库的类，平台差异一律走 platform/ 的接口。
+//    例外只有配置库：Forge Config API Port 在 Fabric 上提供同名的 ModConfigSpec / ForgeConfigSpec，只许在 config/ 里用。
+// 2. common 里 client/ 包以外不许引用 net.minecraft.client：专用服上没有这些类，一解析到就 NoClassDefFoundError。
+//    现有的两个例外登记在 clientExceptions，不再新增。
+// 3. 带模组自己 @EventBusSubscriber 的类和 event/Subscribers 登记表一一对应：订阅类靠这张表加载，漏登记就静默不生效。
+//    注解要紧挨在类声明前面（中间只隔别的注解），嵌套类只认一层。
+// 4. common 里不许出现 SRG 名（m_数字_）和 ObfuscationReflectionHelper：NeoForge / Fabric 运行期都是 Mojang 名。
+def rulesRoot = rootProject.projectDir
+def pkgPath = 'src/main/java/pers/roinflam/battlecorrection'
+def commonSrc = new File(rulesRoot, "common/${pkgPath}")
+def platformSrcs = ['neoforge', 'forge', 'fabric'].collect { new File(rulesRoot, "${it}/${pkgPath}") }.findAll { it.isDirectory() }
+def rulesMarker = layout.buildDirectory.file('checkSourceRules/ok.txt')
+
+tasks.register('checkSourceRules') {
+    group = 'verification'
+    description = '查源码规则：common 不碰加载器、客户端类只在 client/、订阅类都登记了'
+    ([commonSrc] + platformSrcs).each { d ->
+        inputs.files(fileTree(d) { include '**/*.java' }).withPathSensitivity(PathSensitivity.RELATIVE)
+    }
+    outputs.file(rulesMarker)
+
+    doLast {
+        def clientExceptions = ['config/ClothConfigScreen.java', 'handlers/TooltipHandler.java']
+        def configPrefixes = ['net.minecraftforge.common.ForgeConfigSpec', 'net.minecraftforge.fml.config.ModConfig',
+                              'net.neoforged.neoforge.common.ModConfigSpec']
+
+        // 注释、文本块、字符串、字符字面量整段换成空格（保留换行，行号不变）；文本块要在普通字符串之前匹配
+        def stripper = ~/(?s)\/\*.*?\*\/|\/\/[^\n]*|"""(?:\\.|(?!""").)*?"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/
+        def strip = { String raw -> raw.replaceAll(stripper) { String s -> s.replaceAll(/[^\n]/, ' ') } }
+        def lineOf = { String text, int index -> text.substring(0, index).count('\n') + 1 }
+        def loaderRef = ~/\b(?:net\.minecraftforge|net\.neoforged|net\.fabricmc|top\.theillusivec4|dev\.emi)\.[\w.]*/
+        def clientRef = ~/\bnet\.minecraft\.client\.[\w.]*/
+        def srgRef = ~/\bm_\d+_\b|\bObfuscationReflectionHelper\b/
+
+        def problems = []
+        def relOf = { File base, File f -> base.toPath().relativize(f.toPath()).toString().replace('\\', '/') }
+
+        if (commonSrc.isDirectory()) {
+            commonSrc.eachFileRecurse(groovy.io.FileType.FILES) { File f ->
+                if (!f.name.endsWith('.java')) return
+                def rel = relOf(commonSrc, f)
+                def code = strip(f.getText('UTF-8'))
+                def m = loaderRef.matcher(code)
+                while (m.find()) {
+                    def name = m.group()
+                    boolean isConfig = configPrefixes.any { name.startsWith(it) }
+                    if (isConfig && rel.startsWith('config/')) continue
+                    problems << "common/${rel}:${lineOf(code, m.start())}: " +
+                            (isConfig ? '配置库只许在 config/ 里用：' : 'common 里不许引用加载器或饰品栏库的类，走 platform/ 接口：') + name
+                }
+                if (!rel.startsWith('client/') && !clientExceptions.contains(rel)) {
+                    def mc = clientRef.matcher(code)
+                    while (mc.find()) problems << "common/${rel}:${lineOf(code, mc.start())}: 客户端类只许在 client/ 包里用：${mc.group()}"
+                }
+                def ms = srgRef.matcher(code)
+                while (ms.find()) problems << "common/${rel}:${lineOf(code, ms.start())}: 运行期是 Mojang 名，不许用 SRG 名或 ObfuscationReflectionHelper：${ms.group()}"
+            }
+        }
+
+        // 第 3 条：登记表在 common/event/Subscribers.java（建总线那一批才有，之前跳过）
+        def subsFile = new File(commonSrc, 'event/Subscribers.java')
+        if (subsFile.isFile()) {
+            def listed = [] as Set
+            (subsFile.getText('UTF-8') =~ /"(pers\.roinflam\.battlecorrection\.[\w.$]+)"/).each { listed << it[1] }
+            def annotated = [] as Set
+            ([commonSrc] + platformSrcs).each { File base ->
+                base.eachFileRecurse(groovy.io.FileType.FILES) { File f ->
+                    if (!f.name.endsWith('.java')) return
+                    def raw = f.getText('UTF-8')
+                    def code = strip(raw)
+                    // 平台自己的 @EventBusSubscriber（转发器、平台模组总线用）不算；同一个文件两种都用时平台那个写全名
+                    if (code =~ /\bimport\s+net\.(?:neoforged|minecraftforge)\.[\w.]*EventBusSubscriber\s*;/) return
+                    def top = relOf(base, f).replaceAll(/\.java$/, '')
+                    def outer = 'pers.roinflam.battlecorrection.' + top.replace('/', '.')
+                    def simple = top.substring(top.lastIndexOf('/') + 1)
+                    def m = code =~ /@\s*EventBusSubscriber\b[^\n]*\n(?:\s*@[^\n]*\n)*[^\n]*?\b(?:class|interface|enum|record)\s+(\w+)/
+                    while (m.find()) {
+                        // 嵌套类按二进制名登记（Outer$Inner），只支持一层嵌套
+                        annotated << (m.group(1) == simple ? outer : outer + '$' + m.group(1))
+                    }
+                }
+            }
+            (annotated - listed).sort().each { problems << "event/Subscribers.java: 带 @EventBusSubscriber 但没登记：${it}" }
+            (listed - annotated).sort().each { problems << "event/Subscribers.java: 登记了但找不到带 @EventBusSubscriber 的类：${it}" }
+        }
+
+        def out = rulesMarker.get().asFile
+        out.parentFile.mkdirs()
+        if (!problems.isEmpty()) {
+            out.delete()
+            problems.sort().each { logger.error(it) }
+            throw new GradleException("源码规则检查没过，共 ${problems.size()} 处（规则写在 tools/check_source_rules.gradle 开头）")
+        }
+        out.text = 'ok\n'
+    }
+}

@@ -7,6 +7,14 @@ loom {
         mixinConfig "${rootProject.mod_id}.mixins.json"
         mixinConfig "${rootProject.mod_id}.trace.mixins.json"
     }
+    // 开发运行时 common 的输出和本模块算同一个模组：两边共用 pers.roinflam.battlecorrection 等包，
+    // 分成两个模块的话 Forge 建模块层时报「两个模块导出同一个包」起不来
+    mods {
+        "${rootProject.mod_id}" {
+            sourceSet sourceSets.main
+            sourceSet 'main', project(':common')
+        }
+    }
 }
 
 architectury {
@@ -22,7 +30,7 @@ configurations {
 
     compileClasspath.extendsFrom common
     runtimeClasspath.extendsFrom common
-    developmentForge.extendsFrom common
+    // 不进 developmentForge：进了的话 Architectury 会把 common 的开发 jar 另做成一个假模组，和上面的模组撞包
 
     // 这里的依赖会打进最终 jar
     shadowBundle {
@@ -35,8 +43,11 @@ dependencies {
     forge "net.minecraftforge:forge:$rootProject.forge_version"
 
     // Cloth Config：配置界面，以 jar-in-jar 内嵌
-    modApi "me.shedaniel.cloth:cloth-config-forge:11.1.136"
-    include "me.shedaniel.cloth:cloth-config-forge:11.1.136"
+    modApi "me.shedaniel.cloth:cloth-config-forge:${rootProject.cloth_version}"
+    include "me.shedaniel.cloth:cloth-config-forge:${rootProject.cloth_version}"
+
+    common(project(path: ':common', configuration: 'namedElements')) { transitive false }
+    shadowBundle project(path: ':common', configuration: 'transformProductionForge')
 
     // Curios：软依赖，只在编译时引用，没装也能运行
     // 饰品栏标记用到的接口是按 5.14.1 核对的
