@@ -1,4 +1,4 @@
-package pers.roinflam.battlecorrection.mixin;
+package pers.roinflam.battlecorrection.neoforge.mixin;
 
 import net.minecraft.world.entity.LivingEntity;
 import pers.roinflam.battlecorrection.bus.BattleBus;

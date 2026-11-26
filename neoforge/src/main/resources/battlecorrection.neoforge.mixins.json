@@ -1,19 +1,14 @@
 {
   "required": true,
-  "package": "pers.roinflam.battlecorrection.mixin",
+  "package": "pers.roinflam.battlecorrection.neoforge.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "LivingEntityMixin",
     "CuriosContainerMixin",
     "MixinLivingEntityTick",
     "damage.MixinLivingEntityDamageStages",
-    "damage.MixinPlayerDamageStages",
-    "access.LivingEntityInvoker",
-    "access.EnchantmentHelperInvoker"
+    "damage.MixinPlayerDamageStages"
   ],
-  "client": [
-    "client.AbstractContainerScreenAccessor"
-  ],
+  "client": [],
   "server": [],
   "injectors": {
     "defaultRequire": 1

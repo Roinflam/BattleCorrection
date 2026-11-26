@@ -1,4 +1,4 @@
-package pers.roinflam.battlecorrection.mixin.damage;
+package pers.roinflam.battlecorrection.neoforge.mixin.damage;
 
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;

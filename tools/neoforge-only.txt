@@ -1,5 +1,0 @@
-# 留在 neoforge 模块、不挪进 common 的源码（tryCommon 试编译时排除）
-neoforge/**
-mixin/MixinLivingEntityTick.java
-mixin/damage/**
-mixin/CuriosContainerMixin.java
