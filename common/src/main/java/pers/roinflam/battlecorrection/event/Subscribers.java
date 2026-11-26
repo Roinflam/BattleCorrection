@@ -33,7 +33,6 @@ public final class Subscribers {
 
     public static final String[] CLIENT = {
             "pers.roinflam.battlecorrection.client.editor.ItemEditorClient$ForgeBusEvents",
-            "pers.roinflam.battlecorrection.handlers.TooltipHandler",
     };
 
     private Subscribers() {
