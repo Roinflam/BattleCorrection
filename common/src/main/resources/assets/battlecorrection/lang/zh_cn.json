@@ -378,7 +378,7 @@
   "gui.battlecorrection.editor.attr.desc.forge.block_reach": "方块交互距离（格）。生存默认 4.5，创造 5。",
   "gui.battlecorrection.editor.attr.desc.forge.entity_reach": "攻击/交互实体的距离（格）。默认 3。",
   "gui.battlecorrection.editor.curios.not_loaded": "没有安装饰品栏模组，这一页不可用",
-  "gui.battlecorrection.editor.curios.intro": "点一行 = 勾选/取消：勾了的饰品栏这件物品可以放进去，同时它变成\"只能当饰品\"：自身属性只在饰品栏生效，拿在手上、穿在身上都不给属性，防具也不能再穿。饰品栏专属的附加属性去\"属性\"页加。",
+  "gui.battlecorrection.editor.curios.intro": "点击一行可勾选或取消勾选。勾选的饰品栏这件物品可以放进去，同时它变成\"只能当饰品\"：自身属性只在饰品栏生效，拿在手上、穿在身上都不给属性，防具也不能再穿。饰品栏专属的附加属性去\"属性\"页加。",
   "gui.battlecorrection.editor.curios.any": "任意饰品栏",
   "gui.battlecorrection.editor.curios.any.tooltip": "哪个饰品栏都能放；勾上后下面单独的饰品栏选项失效",
   "gui.battlecorrection.editor.curios.status.none": "当前未标记，是普通物品",
