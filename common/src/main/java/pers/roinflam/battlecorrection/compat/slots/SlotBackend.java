@@ -50,6 +50,11 @@ public interface SlotBackend {
         return slotId != null && DEFAULT_ID_PATTERN.matcher(slotId).matches();
     }
 
+    /** 槽位 id 带组名（Trinkets 的 {@code hand/ring}），编辑器里讲 id 格式、讲怎么分配槽位的说明文字随之换说法。 */
+    default boolean groupedSlotIds() {
+        return false;
+    }
+
     /** 把玩家某种槽的格子数改成 {@code count}，返回给玩家看的结果。 */
     Component setSlotCount(ServerPlayer player, String slotId, int count);
 }

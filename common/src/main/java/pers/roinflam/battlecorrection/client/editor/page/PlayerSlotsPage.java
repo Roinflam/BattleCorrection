@@ -131,7 +131,7 @@ public class PlayerSlotsPage extends EditorPageBase {
         int listTop = y + 11;
 
         list = add(new ScrollList<Row>(x, listTop, width, formTop - 4 - listTop,
-                Component.translatable("gui.battlecorrection.editor.slots.empty"))
+                slotsText("empty"))
                 .onSelect(this::onRowSelected));
         refreshRows();
 
@@ -159,12 +159,12 @@ public class PlayerSlotsPage extends EditorPageBase {
         int row2 = formTop + BOX_HEIGHT + 6;
         int addWidth = 48;
         customBox = add(new FlatEditBox(font, x + labelWidth + 1, row2, width - labelWidth - addWidth - GAP - 2,
-                BOX_HEIGHT, Component.translatable("gui.battlecorrection.editor.slots.custom.hint"), false));
-        customBox.setMaxLength(32);
-        customBox.setFilter(text -> text.matches("[a-z0-9_.\\-]*"));
+                BOX_HEIGHT, slotsText("custom.hint"), false));
+        customBox.setMaxLength(65);
+        customBox.setFilter(text -> text.matches("[a-z0-9_./\\-]*"));
         add(new FlatButton(x + width - addWidth, row2, addWidth, BOX_HEIGHT,
                 Component.translatable("gui.battlecorrection.editor.slots.add"), this::addCustom)
-                .tooltip(Component.translatable("gui.battlecorrection.editor.slots.add.tooltip")));
+                .tooltip(slotsText("add.tooltip")));
 
         setFormEnabled(false);
     }
@@ -177,9 +177,9 @@ public class PlayerSlotsPage extends EditorPageBase {
             return;
         }
         if (!hasInventory()) {
-            int bottom = y + paragraph(g, Component.translatable("gui.battlecorrection.editor.slots.no_inventory"),
+            int bottom = y + paragraph(g, slotsText("no_inventory"),
                     x, y, width, EditorTheme.WARNING);
-            paragraph(g, Component.translatable("gui.battlecorrection.editor.slots.no_inventory.fix"), x, bottom + 4,
+            paragraph(g, slotsText("no_inventory.fix"), x, bottom + 4,
                     width, EditorTheme.TEXT);
             return;
         }
@@ -320,11 +320,17 @@ public class PlayerSlotsPage extends EditorPageBase {
         }
         String id = customBox.getValue().trim();
         if (!SlotBackends.get().isValidSlotId(id)) {
-            status = Component.translatable("gui.battlecorrection.editor.slots.status.bad_id");
+            status = slotsText("status.bad_id");
             statusColor = EditorTheme.DANGER;
             return;
         }
         send(id, 1);
+    }
+
+    /** Trinkets 的槽位 id 带组名、槽位要靠数据包分配，这几句说明在它上面换一套说法 */
+    private static Component slotsText(String key) {
+        String variant = SlotBackends.get().groupedSlotIds() ? "trinkets." : "";
+        return Component.translatable("gui.battlecorrection.editor.slots." + variant + key);
     }
 
     private static int parseCount(@Nonnull String text, int fallback) {
