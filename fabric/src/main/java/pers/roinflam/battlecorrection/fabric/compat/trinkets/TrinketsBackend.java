@@ -107,6 +107,11 @@ final class TrinketsBackend implements SlotBackend {
     }
 
     @Override
+    public boolean groupedSlotIds() {
+        return true;
+    }
+
+    @Override
     public Component setSlotCount(ServerPlayer player, String slotId, int count) {
         return TrinketsSlotCounts.set(player, slotId, count);
     }
