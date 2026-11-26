@@ -5,6 +5,7 @@ plugins {
 loom {
     forge {
         mixinConfig "${rootProject.mod_id}.mixins.json"
+        mixinConfig "${rootProject.mod_id}.forge.mixins.json"
         mixinConfig "${rootProject.mod_id}.trace.mixins.json"
     }
     // 开发运行时 common 的输出和本模块算同一个模组：两边共用 pers.roinflam.battlecorrection 等包，

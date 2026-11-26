@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "package": "pers.roinflam.battlecorrection.forge.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "CuriosContainerMixin"
+  ],
+  "client": [
+  ],
+  "server": [
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "minVersion": "0.8"
+}
