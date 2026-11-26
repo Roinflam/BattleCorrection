@@ -316,7 +316,17 @@ public final class ItemEditorClient {
         if (focused instanceof EditBox box) {
             return box.isFocused() && box.visible && box.active;
         }
-        return focused instanceof MultiLineEditBox;
+        if (focused instanceof MultiLineEditBox) {
+            return true;
+        }
+        // 创造物品栏的搜索框自己拿着焦点，界面的 getFocused() 是空的；Fabric 的按键回调不管界面吃没吃掉这个键都会发，
+        // 不在这里认出来，在搜索框里打 I / O / P 会直接打开编辑器
+        for (GuiEventListener child : screen.children()) {
+            if (child instanceof EditBox box && box.isFocused() && box.visible && box.active) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
