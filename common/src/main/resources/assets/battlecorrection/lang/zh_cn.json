@@ -211,6 +211,7 @@
   "key.category.battlecorrection": "战斗修正",
   "key.battlecorrection.item_editor": "打开物品编辑器",
   "message.battlecorrection.editor.disabled": "物品编辑器已在配置文件中关闭",
+  "message.battlecorrection.editor.server_missing": "当前服务器未安装战斗修正，无法使用物品编辑器",
   "message.battlecorrection.editor.no_permission": "只有 OP 且处于创造模式才能使用物品编辑器",
   "message.battlecorrection.editor.no_target": "没有可编辑的目标：把物品拿在主手，或者空手看着一个实体 / 带方块实体的方块，或者在背包里用鼠标指着物品",
   "message.battlecorrection.editor.creative_list": "创造物品列表里的物品不能直接编辑，先把它拿到背包里",

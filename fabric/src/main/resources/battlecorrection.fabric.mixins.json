@@ -7,6 +7,7 @@
     "damage.FabricLivingEntityDamageMixin",
     "damage.FabricPlayerDamageMixin",
     "entity.FabricEntityPersistentDataMixin",
+    "entity.FabricLivingAttributesMixin",
     "event.FabricCamelJumpMixin",
     "event.FabricEntitySectionManagerMixin",
     "event.FabricHorseJumpMixin",
@@ -15,7 +16,8 @@
     "event.FabricPlayerEventsMixin",
     "event.FabricPlayerListMixin",
     "event.FabricServerLevelMixin",
-    "event.FabricSlimeJumpMixin"
+    "event.FabricSlimeJumpMixin",
+    "item.FabricItemStackModifiersMixin"
   ],
   "injectors": {
     "defaultRequire": 1

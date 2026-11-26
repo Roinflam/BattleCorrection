@@ -8,7 +8,16 @@
   "license": "${mod_license}",
   "icon": "logo.png",
   "environment": "*",
-  "entrypoints": {},
+  "entrypoints": {
+    "main": ["pers.roinflam.battlecorrection.fabric.BattleCorrectionFabric"],
+    "client": ["pers.roinflam.battlecorrection.fabric.BattleCorrectionFabricClient"],
+    "modmenu": ["pers.roinflam.battlecorrection.fabric.ModMenuIntegration"]
+  },
+  "mixins": [
+    "battlecorrection.mixins.json",
+    "battlecorrection.fabric.mixins.json",
+    "battlecorrection.trinkets.mixins.json"
+  ],
   "depends": {
     "fabricloader": ">=${fabric_loader_version}",
     "fabric-api": ">=${fabric_api_version}",
@@ -16,6 +25,7 @@
     "java": ">=21"
   },
   "suggests": {
-    "modmenu": "*"
+    "modmenu": "*",
+    "trinkets": "*"
   }
 }

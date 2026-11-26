@@ -1,6 +1,7 @@
 package pers.roinflam.battlecorrection.client.editor;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.EditBox;
@@ -36,6 +37,7 @@ import pers.roinflam.battlecorrection.editor.ItemEditorAccess;
 import pers.roinflam.battlecorrection.editor.NbtEditTarget;
 import pers.roinflam.battlecorrection.network.ModNetwork;
 import pers.roinflam.battlecorrection.network.packet.RequestNbtEditC2SPacket;
+import pers.roinflam.battlecorrection.platform.Services;
 import pers.roinflam.battlecorrection.utils.LogUtil;
 
 import javax.annotation.Nonnull;
@@ -170,7 +172,7 @@ public final class ItemEditorClient {
      */
     private static void openFromKey(@Nonnull Minecraft mc, @Nonnull EditorPage page) {
         LocalPlayer player = mc.player;
-        if (player == null) {
+        if (player == null || !checkServer(player)) {
             return;
         }
         if (!player.getMainHandItem().isEmpty()) {
@@ -251,7 +253,7 @@ public final class ItemEditorClient {
     private static void open(@Nonnull Minecraft mc, @Nonnull ItemEditTarget target, @Nonnull EditorPage page,
                              @Nullable Screen parent) {
         LocalPlayer player = mc.player;
-        if (player == null) {
+        if (player == null || !checkServer(player)) {
             return;
         }
         if (!ItemEditorAccess.checkAndNotify(player)) {
@@ -271,6 +273,16 @@ public final class ItemEditorClient {
             LogUtil.debug(String.format("打开物品编辑器: %s, 目标 %s, 页面 %s",
                     stack.getHoverName().getString(), target, page.id()));
         }
+    }
+
+    // Fabric 客户端可以进没装本模组的服务端，编辑器的包发过去没人收
+    private static boolean checkServer(@Nonnull LocalPlayer player) {
+        if (Services.network().canSendToServer()) {
+            return true;
+        }
+        player.displayClientMessage(Component.translatable("message.battlecorrection.editor.server_missing")
+                .withStyle(ChatFormatting.RED), false);
+        return false;
     }
 
     /**
