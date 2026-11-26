@@ -4,16 +4,14 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraftforge.event.entity.living.LivingHurtEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import pers.roinflam.battlecorrection.event.damage.LivingHurtEvent;
+import pers.roinflam.battlecorrection.bus.EventPriority;
+import pers.roinflam.battlecorrection.bus.SubscribeEvent;
+import pers.roinflam.battlecorrection.bus.EventBusSubscriber;
 import pers.roinflam.battlecorrection.config.ConfigAttribute;
 import pers.roinflam.battlecorrection.init.ModAttributes;
-import pers.roinflam.battlecorrection.trace.DamageTracer;
-import pers.roinflam.battlecorrection.trace.TraceMath;
+import pers.roinflam.battlecorrection.trace.TraceTap;
 import pers.roinflam.battlecorrection.utils.LogUtil;
-import pers.roinflam.battlecorrection.utils.Reference;
 import pers.roinflam.battlecorrection.utils.util.AttributesUtil;
 
 import javax.annotation.Nonnull;
@@ -27,7 +25,7 @@ import java.util.List;
  * - 溢出暴击率按比例转化为额外暴击伤害
  * - 最终暴击伤害 = 基础倍率 + (溢出值 × 转化比例)
  */
-@Mod.EventBusSubscriber(modid = Reference.MOD_ID)
+@EventBusSubscriber
 public class AttributeCustomCriticalDamage {
 
     /**
@@ -36,7 +34,7 @@ public class AttributeCustomCriticalDamage {
      *
      * @param evt 生物受伤事件（护甲计算之前触发）
      */
-    @SubscribeEvent(priority = EventPriority.NORMAL)
+    @SubscribeEvent(priority = EventPriority.NORMAL, order = 10)
     public static void onLivingHurt(@Nonnull LivingHurtEvent evt) {
         if (evt.getEntity().level().isClientSide()) {
             return;
@@ -65,9 +63,9 @@ public class AttributeCustomCriticalDamage {
 
         float originalDamage = evt.getAmount();
         float newDamage = (float) (originalDamage * finalCritDamage);
-        if (DamageTracer.active) {
-            DamageTracer.note(evt.getEntity(), Component.translatable("battlecorrection.trace.subj.bc_crit"), (float) finalCritDamage,
-                    List.of(Component.translatable("battlecorrection.trace.hover.bc_crit", TraceMath.fmt(finalCritDamage), TraceMath.fmt(overflowBonus))));
+        if (TraceTap.get().active()) {
+            TraceTap.get().note(evt.getEntity(), Component.translatable("battlecorrection.trace.subj.bc_crit"), (float) finalCritDamage,
+                    List.of(Component.translatable("battlecorrection.trace.hover.bc_crit", TraceTap.get().fmt(finalCritDamage), TraceTap.get().fmt(overflowBonus))));
         }
         evt.setAmount(newDamage);
 

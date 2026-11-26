@@ -4,14 +4,13 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
-import net.minecraftforge.event.entity.living.LivingEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import pers.roinflam.battlecorrection.event.LivingEntityUseItemEvent;
+import pers.roinflam.battlecorrection.event.LivingTickEvent;
+import pers.roinflam.battlecorrection.bus.SubscribeEvent;
+import pers.roinflam.battlecorrection.bus.EventBusSubscriber;
 import pers.roinflam.battlecorrection.config.ConfigAttribute;
 import pers.roinflam.battlecorrection.init.ModAttributes;
 import pers.roinflam.battlecorrection.utils.LogUtil;
-import pers.roinflam.battlecorrection.utils.Reference;
 import pers.roinflam.battlecorrection.utils.random.RandomUtil;
 import pers.roinflam.battlecorrection.utils.util.AttributesUtil;
 import pers.roinflam.battlecorrection.utils.util.EntityLivingUtil;
@@ -30,7 +29,7 @@ import javax.annotation.Nonnull;
  * <p>
  * 客户端和服务端都会执行，因为useItemRemaining字段不会自动同步
  */
-@Mod.EventBusSubscriber(modid = Reference.MOD_ID)
+@EventBusSubscriber
 public class AttributePreparationSpeed {
 
     /**
@@ -51,8 +50,8 @@ public class AttributePreparationSpeed {
      *
      * @param evt 生物 tick 事件
      */
-    @SubscribeEvent
-    public static void onLivingUpdate(@Nonnull LivingEvent.LivingTickEvent evt) {
+    @SubscribeEvent(order = 20)
+    public static void onLivingUpdate(@Nonnull LivingTickEvent evt) {
         LivingEntity entity = evt.getEntity();
 
         // 检查是否正在使用物品
@@ -101,7 +100,7 @@ public class AttributePreparationSpeed {
      *
      * @param evt 物品使用 tick 事件
      */
-    @SubscribeEvent
+    @SubscribeEvent(order = 20)
     public static void onLivingEntityUseItem(@Nonnull LivingEntityUseItemEvent.Tick evt) {
         LivingEntity entity = evt.getEntity();
         ItemStack itemStack = evt.getItem();

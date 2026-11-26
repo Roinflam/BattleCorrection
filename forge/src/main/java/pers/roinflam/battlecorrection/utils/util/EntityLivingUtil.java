@@ -3,11 +3,10 @@ package pers.roinflam.battlecorrection.utils.util;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.event.entity.player.AttackEntityEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import pers.roinflam.battlecorrection.utils.Reference;
+import pers.roinflam.battlecorrection.event.AttackEntityEvent;
+import pers.roinflam.battlecorrection.event.PlayerEvent;
+import pers.roinflam.battlecorrection.bus.SubscribeEvent;
+import pers.roinflam.battlecorrection.bus.EventBusSubscriber;
 import pers.roinflam.battlecorrection.utils.ReflectionCache;
 
 import javax.annotation.Nonnull;
@@ -28,7 +27,7 @@ import java.util.UUID;
  * 只在服务端记录：两端都写同一张静态表的话，
  * 单人游戏时客户端线程和内置服务端线程会同时修改 HashMap。
  */
-@Mod.EventBusSubscriber(modid = Reference.MOD_ID)
+@EventBusSubscriber
 public class EntityLivingUtil {
 
     /**
@@ -84,7 +83,7 @@ public class EntityLivingUtil {
      *
      * @param evt 玩家登出事件
      */
-    @SubscribeEvent
+    @SubscribeEvent(order = 20)
     public static void onPlayerLoggedOut(@Nonnull PlayerEvent.PlayerLoggedOutEvent evt) {
         SWING_RECORDS.remove(evt.getEntity().getUUID());
     }

@@ -24,11 +24,12 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
-import net.minecraftforge.client.event.ScreenEvent;
+import pers.roinflam.battlecorrection.client.event.ContainerKeyPressedEvent;
 import net.minecraftforge.client.settings.KeyConflictContext;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import pers.roinflam.battlecorrection.client.event.ClientTickEvent;
+import pers.roinflam.battlecorrection.bus.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import pers.roinflam.battlecorrection.bus.EventBusSubscriber;
 import org.lwjgl.glfw.GLFW;
 import pers.roinflam.battlecorrection.editor.EditorPage;
 import pers.roinflam.battlecorrection.editor.ItemEditTarget;
@@ -102,7 +103,7 @@ public final class ItemEditorClient {
          *
          * @param evt 事件
          */
-        @SubscribeEvent
+        @net.minecraftforge.eventbus.api.SubscribeEvent
         public static void onRegisterKeyMappings(@Nonnull RegisterKeyMappingsEvent evt) {
             evt.register(KEY_OPEN);
             evt.register(KEY_OPEN_SNBT);
@@ -114,7 +115,7 @@ public final class ItemEditorClient {
     /**
      * FORGE 总线：按键检测
      */
-    @Mod.EventBusSubscriber(modid = Reference.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
+    @EventBusSubscriber(client = true)
     public static final class ForgeBusEvents {
 
         private ForgeBusEvents() {
@@ -126,10 +127,7 @@ public final class ItemEditorClient {
          * @param evt 事件
          */
         @SubscribeEvent
-        public static void onClientTick(@Nonnull TickEvent.ClientTickEvent evt) {
-            if (evt.phase != TickEvent.Phase.END) {
-                return;
-            }
+        public static void onClientTick(@Nonnull ClientTickEvent.Post evt) {
             Minecraft mc = Minecraft.getInstance();
             // 点击计数得清掉，否则开着界面时攒下的点击会在关界面后突然触发
             boolean open = KEY_OPEN.consumeClick();
@@ -153,7 +151,7 @@ public final class ItemEditorClient {
          * @param evt 事件（Post = 界面自己没处理这个键）
          */
         @SubscribeEvent
-        public static void onScreenKeyPressed(@Nonnull ScreenEvent.KeyPressed.Post evt) {
+        public static void onScreenKeyPressed(@Nonnull ContainerKeyPressedEvent evt) {
             Screen screen = evt.getScreen();
             if (!(screen instanceof AbstractContainerScreen<?> containerScreen)) {
                 return;

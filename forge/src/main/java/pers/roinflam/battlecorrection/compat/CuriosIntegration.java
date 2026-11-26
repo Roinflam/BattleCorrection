@@ -4,6 +4,7 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.loading.FMLEnvironment;
+import pers.roinflam.battlecorrection.bus.BattleBus;
 import pers.roinflam.battlecorrection.handlers.CurioMarkTooltipHandler;
 import pers.roinflam.battlecorrection.utils.LogUtil;
 
@@ -44,7 +45,7 @@ public class CuriosIntegration {
             CurioMarkValidator.register();
             MinecraftForge.EVENT_BUS.register(CurioMarkEvents.class);
             if (FMLEnvironment.dist == Dist.CLIENT) {
-                MinecraftForge.EVENT_BUS.register(CurioMarkTooltipHandler.class);
+                BattleBus.register(CurioMarkTooltipHandler.class);
             }
             LogUtil.info("成功检测到Curios模组，已启用饰品栏属性支持和饰品栏标记功能");
         } else {

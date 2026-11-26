@@ -7,17 +7,15 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.Projectile;
-import net.minecraftforge.event.entity.living.LivingDamageEvent;
-import net.minecraftforge.event.entity.living.LivingHurtEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import pers.roinflam.battlecorrection.event.damage.LivingDamageEvent;
+import pers.roinflam.battlecorrection.event.damage.LivingHurtEvent;
+import pers.roinflam.battlecorrection.bus.EventPriority;
+import pers.roinflam.battlecorrection.bus.SubscribeEvent;
+import pers.roinflam.battlecorrection.bus.EventBusSubscriber;
 import net.minecraft.network.chat.Component;
 import pers.roinflam.battlecorrection.config.ConfigBattle;
-import pers.roinflam.battlecorrection.trace.DamageTracer;
-import pers.roinflam.battlecorrection.trace.TraceMath;
+import pers.roinflam.battlecorrection.trace.TraceTap;
 import pers.roinflam.battlecorrection.utils.LogUtil;
-import pers.roinflam.battlecorrection.utils.Reference;
 import pers.roinflam.battlecorrection.utils.util.EntityLivingUtil;
 import pers.roinflam.battlecorrection.utils.util.MagicDamageClassifier;
 
@@ -33,7 +31,7 @@ import java.util.List;
  * 魔法由 {@link MagicDamageClassifier} 判定，是独立层，在基础层之上再乘一次。
  * 例如玩家的火球 = 弹射物倍率 × 魔法倍率，玩家亲手打出的射线法术 = 近战倍率 × 魔法倍率。
  */
-@Mod.EventBusSubscriber(modid = Reference.MOD_ID)
+@EventBusSubscriber
 public class DamageEventListener {
 
     /**
@@ -53,7 +51,7 @@ public class DamageEventListener {
      *
      * @param evt 生物受伤事件（护甲计算之前触发）
      */
-    @SubscribeEvent
+    @SubscribeEvent(order = 20)
     public static void onLivingHurt(@Nonnull LivingHurtEvent evt) {
         if (evt.getEntity().level().isClientSide() || !ConfigBattle.COMBO_CORRECTION.get()) {
             return;
@@ -75,9 +73,9 @@ public class DamageEventListener {
 
         float originalDamage = evt.getAmount();
         float newDamage = originalDamage * modifier;
-        if (DamageTracer.active) {
-            DamageTracer.note(evt.getEntity(), Component.translatable("battlecorrection.trace.subj.combo_correction",
-                    TraceMath.fmt(attackStrength * 100F)), modifier, List.of(Component.translatable("config.battlecorrection.comboCorrection")));
+        if (TraceTap.get().active()) {
+            TraceTap.get().note(evt.getEntity(), Component.translatable("battlecorrection.trace.subj.combo_correction",
+                    TraceTap.get().fmt(attackStrength * 100F)), modifier, List.of(Component.translatable("config.battlecorrection.comboCorrection")));
         }
         evt.setAmount(newDamage);
 
@@ -98,7 +96,7 @@ public class DamageEventListener {
      *
      * @param evt 生物伤害事件（护甲计算之后触发）
      */
-    @SubscribeEvent(priority = EventPriority.LOW)
+    @SubscribeEvent(priority = EventPriority.LOW, order = 10)
     public static void onLivingDamage(@Nonnull LivingDamageEvent evt) {
         if (evt.getEntity().level().isClientSide()) {
             return;
@@ -137,19 +135,19 @@ public class DamageEventListener {
         if (immediateSource instanceof Player) {
             // 玩家近战攻击（含玩家亲手打出的射线/触碰法术）
             float multiplier = ConfigBattle.PLAYER_MELEE_ATTACK.get().floatValue();
-            DamageTracer.noteConfig(victim, "playerMeleeAttack", multiplier);
+            TraceTap.get().noteConfig(victim, "playerMeleeAttack", multiplier);
             finalDamage *= multiplier;
             appendReason(modificationReason, "玩家近战倍率", multiplier);
         } else if (!immediateSource.equals(trueSource) && trueSource instanceof Player) {
             // 玩家远程攻击（含法术弹射物）
             if (immediateSource instanceof AbstractArrow) {
                 float multiplier = ConfigBattle.PLAYER_ARROW_ATTACK.get().floatValue();
-                DamageTracer.noteConfig(victim, "playerArrowAttack", multiplier);
+                TraceTap.get().noteConfig(victim, "playerArrowAttack", multiplier);
                 finalDamage *= multiplier;
                 appendReason(modificationReason, "玩家箭矢倍率", multiplier);
             } else if (immediateSource instanceof Projectile) {
                 float multiplier = ConfigBattle.PLAYER_PROJECTILE_ATTACK.get().floatValue();
-                DamageTracer.noteConfig(victim, "playerProjectileAttack", multiplier);
+                TraceTap.get().noteConfig(victim, "playerProjectileAttack", multiplier);
                 finalDamage *= multiplier;
                 appendReason(modificationReason, "玩家弹射物倍率", multiplier);
             }
@@ -158,7 +156,7 @@ public class DamageEventListener {
         // 魔法层：在基础层之上独立叠乘
         if ((immediateSource instanceof Player || trueSource instanceof Player) && isMagicDamage) {
             float multiplier = ConfigBattle.PLAYER_MAGIC_ATTACK.get().floatValue();
-            DamageTracer.noteConfig(victim, "playerMagicAttack", multiplier);
+            TraceTap.get().noteConfig(victim, "playerMagicAttack", multiplier);
             finalDamage *= multiplier;
             appendReason(modificationReason, "玩家魔法倍率", multiplier);
         }
@@ -173,8 +171,8 @@ public class DamageEventListener {
                 float decayCap = hungerDecayLimit > 0 ? hungerDecayLimit : 1.0F;
                 float hungerPenalty = (20 - foodLevel) * hungerDecay;
                 float hungerMultiplier = 1 - Math.min(hungerPenalty, decayCap);
-                if (DamageTracer.active && hungerMultiplier != 1F) {
-                    DamageTracer.note(victim, Component.translatable("battlecorrection.trace.subj.hunger_decay", foodLevel), hungerMultiplier,
+                if (TraceTap.get().active() && hungerMultiplier != 1F) {
+                    TraceTap.get().note(victim, Component.translatable("battlecorrection.trace.subj.hunger_decay", foodLevel), hungerMultiplier,
                             List.of(Component.translatable("config.battlecorrection.hungerDamageDecay")));
                 }
                 finalDamage *= hungerMultiplier;
@@ -190,32 +188,32 @@ public class DamageEventListener {
         if (evt.getEntity() instanceof Player) {
             if (immediateSource.equals(trueSource)) {
                 float multiplier = ConfigBattle.PLAYER_SUFFERS_MELEE.get().floatValue();
-                DamageTracer.noteConfig(victim, "playerSuffersMelee", multiplier);
+                TraceTap.get().noteConfig(victim, "playerSuffersMelee", multiplier);
                 finalDamage *= multiplier;
                 appendReason(modificationReason, "玩家承受近战倍率", multiplier);
             } else {
                 if (immediateSource instanceof AbstractArrow) {
                     float multiplier = ConfigBattle.PLAYER_SUFFERS_ARROW.get().floatValue();
-                    DamageTracer.noteConfig(victim, "playerSuffersArrow", multiplier);
+                    TraceTap.get().noteConfig(victim, "playerSuffersArrow", multiplier);
                     finalDamage *= multiplier;
                     appendReason(modificationReason, "玩家承受箭矢倍率", multiplier);
                 } else if (immediateSource instanceof Projectile) {
                     float multiplier = ConfigBattle.PLAYER_SUFFERS_PROJECTILE.get().floatValue();
-                    DamageTracer.noteConfig(victim, "playerSuffersProjectile", multiplier);
+                    TraceTap.get().noteConfig(victim, "playerSuffersProjectile", multiplier);
                     finalDamage *= multiplier;
                     appendReason(modificationReason, "玩家承受弹射物倍率", multiplier);
                 }
             }
             if (isMagicDamage) {
                 float multiplier = ConfigBattle.PLAYER_SUFFERS_MAGIC.get().floatValue();
-                DamageTracer.noteConfig(victim, "playerSuffersMagic", multiplier);
+                TraceTap.get().noteConfig(victim, "playerSuffersMagic", multiplier);
                 finalDamage *= multiplier;
                 appendReason(modificationReason, "玩家承受魔法倍率", multiplier);
             }
         }
 
-        if (finalDamage == originalDamage && DamageTracer.active) {
-            DamageTracer.dropNotes(victim);
+        if (finalDamage == originalDamage && TraceTap.get().active()) {
+            TraceTap.get().dropNotes(victim);
         }
         if (finalDamage != originalDamage) {
             evt.setAmount(finalDamage);
@@ -272,9 +270,9 @@ public class DamageEventListener {
         if (newDamage == originalDamage) {
             return;
         }
-        if (DamageTracer.active) {
+        if (TraceTap.get().active()) {
             LivingEntity victim = evt.getEntity();
-            DamageTracer.noteConfig(victim, "playerSuffersEnvironment", ConfigBattle.PLAYER_SUFFERS_ENVIRONMENT.get().floatValue());
+            TraceTap.get().noteConfig(victim, "playerSuffersEnvironment", ConfigBattle.PLAYER_SUFFERS_ENVIRONMENT.get().floatValue());
             String[] keys = {"playerSuffersFall", "playerSuffersFire", "playerSuffersDrowning", "playerSuffersFreezing", "playerSuffersExplosion"};
             boolean[] hit = {source.is(DamageTypeTags.IS_FALL), source.is(DamageTypeTags.IS_FIRE), source.is(DamageTypeTags.IS_DROWNING),
                     source.is(DamageTypeTags.IS_FREEZING), source.is(DamageTypeTags.IS_EXPLOSION)};
@@ -283,12 +281,12 @@ public class DamageEventListener {
                     ConfigBattle.PLAYER_SUFFERS_EXPLOSION.get().floatValue()};
             for (int i = 0; i < keys.length; i++) {
                 if (hit[i]) {
-                    DamageTracer.noteConfig(victim, keys[i], values[i]);
+                    TraceTap.get().noteConfig(victim, keys[i], values[i]);
                 }
             }
             if (newDamage > originalDamage * multiplier) {
-                DamageTracer.noteSet(victim, Component.translatable("battlecorrection.trace.subj.env_floor"),
-                        Component.translatable("battlecorrection.trace.step.env_floor", TraceMath.fmt(newDamage)), newDamage,
+                TraceTap.get().noteSet(victim, Component.translatable("battlecorrection.trace.subj.env_floor"),
+                        Component.translatable("battlecorrection.trace.step.env_floor", TraceTap.get().fmt(newDamage)), newDamage,
                         List.of(Component.translatable("config.battlecorrection.playerEnvironmentMinPercent"),
                                 Component.translatable("config.battlecorrection.playerEnvironmentMinFlat")));
             }

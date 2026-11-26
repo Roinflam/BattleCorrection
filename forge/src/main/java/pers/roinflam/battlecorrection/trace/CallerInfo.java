@@ -6,6 +6,7 @@ import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.enchantment.Enchantment;
+import pers.roinflam.battlecorrection.bus.Event;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -21,6 +22,10 @@ public final class CallerInfo {
     private static final StackWalker WALKER = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
     private static final String SELF_PACKAGE = "pers.roinflam.battlecorrection.trace.";
     private static final String SELF_MIXIN_PACKAGE = "pers.roinflam.battlecorrection.mixin.trace.";
+    // 本模组的监听挂在自己的总线上，栈上在监听和 Forge 事件之间隔着总线、转发器和事件包装，这些帧不是「谁改的」。
+    // event 包里也有监听类，不能按包名跳，事件类按类型认
+    private static final String BUS_PACKAGE = "pers.roinflam.battlecorrection.bus.";
+    private static final String FORWARD_PACKAGE = "pers.roinflam.battlecorrection.forge.forward.";
 
     private static final Map<Class<?>, Optional<Component>> OBJECT_NAMES = new ConcurrentHashMap<>();
 
@@ -54,7 +59,7 @@ public final class CallerInfo {
             for (StackWalker.StackFrame frame : (Iterable<StackWalker.StackFrame>) frames::iterator) {
                 Class<?> c = frame.getDeclaringClass();
                 String name = c.getName();
-                if (name.startsWith(SELF_PACKAGE) || name.startsWith(SELF_MIXIN_PACKAGE)) {
+                if (name.startsWith(SELF_PACKAGE) || name.startsWith(SELF_MIXIN_PACKAGE) || isRelay(c, name)) {
                     continue;
                 }
                 // 到服务端主循环为止：再往下是代跑任务队列、驱动 tick 的东西，不是这次伤害的发起者
@@ -76,6 +81,10 @@ public final class CallerInfo {
             }
             return VANILLA;
         });
+    }
+
+    private static boolean isRelay(Class<?> c, String name) {
+        return name.startsWith(BUS_PACKAGE) || name.startsWith(FORWARD_PACKAGE) || Event.class.isAssignableFrom(c);
     }
 
     /**

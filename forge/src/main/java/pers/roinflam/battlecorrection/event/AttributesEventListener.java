@@ -5,12 +5,11 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.event.entity.EntityJoinLevelEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import pers.roinflam.battlecorrection.event.EntityJoinLevelEvent;
+import pers.roinflam.battlecorrection.bus.SubscribeEvent;
+import pers.roinflam.battlecorrection.bus.EventBusSubscriber;
 import pers.roinflam.battlecorrection.config.ConfigBattle;
 import pers.roinflam.battlecorrection.utils.LogUtil;
-import pers.roinflam.battlecorrection.utils.Reference;
 
 import javax.annotation.Nonnull;
 import java.util.UUID;
@@ -19,7 +18,7 @@ import java.util.UUID;
  * 属性事件监听器
  * 处理实体最大生命值调整
  */
-@Mod.EventBusSubscriber(modid = Reference.MOD_ID)
+@EventBusSubscriber
 public class AttributesEventListener {
 
     public static final UUID MAX_HEALTH_ID = UUID.fromString("f1322889-6166-78d0-d738-9b12ced95231");
@@ -28,7 +27,7 @@ public class AttributesEventListener {
     /**
      * 处理实体加入世界事件 - 调整最大生命值
      */
-    @SubscribeEvent
+    @SubscribeEvent(order = 10)
     public static void onEntityJoinLevel(@Nonnull EntityJoinLevelEvent evt) {
         if (!evt.getLevel().isClientSide() &&
                 evt.getEntity() instanceof LivingEntity entity &&

@@ -7,16 +7,15 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.event.entity.EntityJoinLevelEvent;
-import net.minecraftforge.event.entity.living.LivingAttackEvent;
-import net.minecraftforge.event.entity.living.LivingDamageEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import pers.roinflam.battlecorrection.event.EntityJoinLevelEvent;
+import pers.roinflam.battlecorrection.event.damage.LivingAttackEvent;
+import pers.roinflam.battlecorrection.event.damage.LivingDamageEvent;
+import pers.roinflam.battlecorrection.bus.EventPriority;
+import pers.roinflam.battlecorrection.bus.SubscribeEvent;
+import pers.roinflam.battlecorrection.bus.EventBusSubscriber;
 import pers.roinflam.battlecorrection.config.ConfigBattle;
-import pers.roinflam.battlecorrection.trace.DamageTracer;
+import pers.roinflam.battlecorrection.trace.TraceTap;
 import pers.roinflam.battlecorrection.utils.LogUtil;
-import pers.roinflam.battlecorrection.utils.Reference;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -26,7 +25,7 @@ import java.util.UUID;
  * 受伤事件监听器
  * 处理PVP伤害调整、受击无敌时间修改和攻击冷却开关
  */
-@Mod.EventBusSubscriber(modid = Reference.MOD_ID)
+@EventBusSubscriber
 public class InjuryEventListener {
 
     public static final UUID ATTACK_COOLDOWN_ID = UUID.fromString("a05141e5-4898-7440-0615-9ac825922a2a");
@@ -63,7 +62,7 @@ public class InjuryEventListener {
      *
      * @param evt 生物攻击事件
      */
-    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    @SubscribeEvent(priority = EventPriority.HIGHEST, order = 20)
     public static void onLivingAttack(@Nonnull LivingAttackEvent evt) {
         if (evt.getEntity().level().isClientSide() || !(evt.getEntity() instanceof Player victim)) {
             return;
@@ -101,7 +100,7 @@ public class InjuryEventListener {
      *
      * @param evt 生物伤害事件（护甲计算之后触发）
      */
-    @SubscribeEvent(priority = EventPriority.LOW)
+    @SubscribeEvent(priority = EventPriority.LOW, order = 20)
     public static void onLivingDamage(@Nonnull LivingDamageEvent evt) {
         LivingEntity hurter = evt.getEntity();
         if (hurter.level().isClientSide()) {
@@ -142,7 +141,7 @@ public class InjuryEventListener {
         if (newDamage == originalDamage) {
             return;
         }
-        DamageTracer.noteConfig(hurter, hurter.equals(sourceEntity) ? "pvpHurtItself" : "pvp", multiplier);
+        TraceTap.get().noteConfig(hurter, hurter.equals(sourceEntity) ? "pvpHurtItself" : "pvp", multiplier);
         evt.setAmount(newDamage);
 
         if (LogUtil.isDetailed()) {
@@ -192,7 +191,7 @@ public class InjuryEventListener {
      *
      * @param evt 实体加入世界事件
      */
-    @SubscribeEvent
+    @SubscribeEvent(order = 20)
     public static void onEntityJoinLevel(@Nonnull EntityJoinLevelEvent evt) {
         if (evt.getLevel().isClientSide() || !(evt.getEntity() instanceof Player player)) {
             return;

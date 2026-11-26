@@ -13,18 +13,26 @@ import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.fml.loading.FMLEnvironment;
 import org.slf4j.Logger;
+import pers.roinflam.battlecorrection.bus.BattleBus;
 import pers.roinflam.battlecorrection.compat.CuriosIntegration;
 import pers.roinflam.battlecorrection.compat.DevCurioSlotsCondition;
 import pers.roinflam.battlecorrection.config.ClothConfigScreen;
 import pers.roinflam.battlecorrection.config.ConfigAttribute;
 import pers.roinflam.battlecorrection.config.ConfigBattle;
 import pers.roinflam.battlecorrection.config.ConfigTraceHud;
+import pers.roinflam.battlecorrection.event.Subscribers;
+import pers.roinflam.battlecorrection.forge.forward.ForgeForwarding;
+import pers.roinflam.battlecorrection.forge.platform.ForgeClientPlatform;
+import pers.roinflam.battlecorrection.forge.platform.ForgePlatformRegistry;
 import pers.roinflam.battlecorrection.init.ModAttributes;
 import pers.roinflam.battlecorrection.init.ModCreativeTabs;
 import pers.roinflam.battlecorrection.init.ModItems;
 import pers.roinflam.battlecorrection.init.ModMobEffects;
 import pers.roinflam.battlecorrection.network.ModNetwork;
+import pers.roinflam.battlecorrection.trace.DamageTraceTap;
+import pers.roinflam.battlecorrection.trace.TraceTap;
 import pers.roinflam.battlecorrection.utils.Reference;
 
 /**
@@ -43,11 +51,21 @@ public class BattleCorrection {
 
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
 
+        TraceTap.install(new DamageTraceTap());
+        // 转发要先装好，下面登记的监听才收得到平台事件
+        ForgeForwarding.install(FMLEnvironment.dist, modEventBus);
+        BattleBus.registerAll(Subscribers.COMMON);
+        if (FMLEnvironment.dist.isClient()) {
+            BattleBus.registerAll(Subscribers.CLIENT);
+            ForgeClientPlatform.attach(modEventBus);
+        }
+
         // 注册延迟注册器
         ModItems.ITEMS.register(modEventBus);
         ModAttributes.ATTRIBUTES.register(modEventBus);
         ModCreativeTabs.CREATIVE_MODE_TABS.register(modEventBus);
         ModMobEffects.MOB_EFFECTS.register(modEventBus);
+        ForgePlatformRegistry.attach(modEventBus);
 
         // 注册生命周期事件
         modEventBus.addListener(this::commonSetup);
