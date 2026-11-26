@@ -31,7 +31,7 @@ public final class ModCommands {
             CurioMarkCommand.register(dispatcher);
             LogUtil.info("已注册 /battlecorrection curio 命令");
         } else {
-            LogUtil.info("未检测到 Curios，跳过 /battlecorrection curio 命令注册");
+            LogUtil.info("未检测到饰品栏库（Curios / Trinkets），跳过 /battlecorrection curio 命令注册");
         }
     }
 }

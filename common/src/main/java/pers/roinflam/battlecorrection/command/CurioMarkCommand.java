@@ -86,11 +86,11 @@ public final class CurioMarkCommand {
                 .requires(source -> source.hasPermission(PERMISSION_LEVEL))
                 .then(Commands.literal("curio")
                         .then(Commands.literal("add")
-                                .then(Commands.argument(ARG_SLOT, StringArgumentType.word())
+                                .then(Commands.argument(ARG_SLOT, StringArgumentType.string())
                                         .suggests((context, builder) -> suggestAllSlots(builder))
                                         .executes(CurioMarkCommand::addSlot)))
                         .then(Commands.literal("remove")
-                                .then(Commands.argument(ARG_SLOT, StringArgumentType.word())
+                                .then(Commands.argument(ARG_SLOT, StringArgumentType.string())
                                         .suggests(CurioMarkCommand::suggestMarkedSlots)
                                         .executes(CurioMarkCommand::removeSlot)))
                         .then(Commands.literal("clear")
@@ -108,7 +108,7 @@ public final class CurioMarkCommand {
                                                                         SharedSuggestionProvider.suggest(OPERATION_NAMES, builder))
                                                                 .executes(context -> addAttribute(context,
                                                                         readOperation(context), CurioMark.ANY))
-                                                                .then(Commands.argument(ARG_SLOT, StringArgumentType.word())
+                                                                .then(Commands.argument(ARG_SLOT, StringArgumentType.string())
                                                                         .suggests((context, builder) -> suggestAllSlots(builder))
                                                                         .executes(context -> addAttribute(context,
                                                                                 readOperation(context), readSlot(context))))))))
@@ -116,7 +116,7 @@ public final class CurioMarkCommand {
                                         .then(Commands.argument(ARG_ATTRIBUTE, ResourceLocationArgument.id())
                                                 .suggests(CurioMarkCommand::suggestOwnAttributes)
                                                 .executes(context -> removeAttribute(context, null))
-                                                .then(Commands.argument(ARG_SLOT, StringArgumentType.word())
+                                                .then(Commands.argument(ARG_SLOT, StringArgumentType.string())
                                                         .suggests((context, builder) -> suggestAllSlots(builder))
                                                         .executes(context -> removeAttribute(context, readSlot(context))))))
                                 .then(Commands.literal("clear")
@@ -590,7 +590,11 @@ public final class CurioMarkCommand {
     private static CompletableFuture<Suggestions> buildOrderedSuggestions(@Nonnull SuggestionsBuilder builder,
                                                                           boolean includeAny,
                                                                           @Nonnull Collection<String> slotIds) {
+        // Trinkets 的槽位 id 带斜杠，命令里要加引号；补全按去掉开头引号后的内容匹配，给出的补全按需加引号
         String typed = builder.getRemainingLowerCase();
+        if (typed.startsWith("\"")) {
+            typed = typed.substring(1);
+        }
         StringRange range = StringRange.between(builder.getStart(), builder.getInput().length());
         List<Suggestion> suggestions = new ArrayList<>(slotIds.size() + 1);
 
@@ -600,7 +604,7 @@ public final class CurioMarkCommand {
         }
         for (String slotId : slotIds) {
             if (slotId.startsWith(typed)) {
-                suggestions.add(new Suggestion(range, slotId, CurioMark.slotName(slotId)));
+                suggestions.add(new Suggestion(range, StringArgumentType.escapeIfRequired(slotId), CurioMark.slotName(slotId)));
             }
         }
 

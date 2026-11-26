@@ -470,6 +470,8 @@
   "message.battlecorrection.slots.no_inventory": "你现在一种饰品栏都没有，Curios 没给你装饰品栏能力。开发环境把配置 devCurioSlots 改成 true 再 /reload；正常游戏时饰品栏一般由别的模组分配",
   "message.battlecorrection.slots.no_curios": "服务端没有安装 Curios",
   "message.battlecorrection.slots.bad_id": "饰品栏 ID 不合法：%s",
+  "message.battlecorrection.slots.trinkets.no_inventory": "你当前没有任何饰品栏。Trinkets 本身不为玩家分配饰品栏，需要由其他模组或数据包分配",
+  "message.battlecorrection.slots.trinkets.not_assigned": "你没有饰品栏 %s。Trinkets 只能调整已分配给玩家的饰品栏数量，请先通过数据包（data/trinkets/entities）将该饰品栏分配给玩家",
   "gui.battlecorrection.editor.slots.no_inventory": "你现在一种饰品栏都没有。Curios 只给\"至少有一种饰品栏\"的玩家装饰品栏能力，一种都没有的连能力都没有，命令和这一页都改不了。",
   "gui.battlecorrection.editor.slots.no_inventory.fix": "开发环境解决办法：打开 config/battlecorrection-attribute.toml，把 devCurioSlots 改成 true，保存后在游戏里 /reload（或重进世界），就会得到 Curios 自带的 10 种默认饰品栏各 1 格，然后回这一页随便调。正常游戏时别开这个，饰品栏一般由别的模组分配。",
   "config.battlecorrection.devCurioSlots": "开发测试：给玩家默认饰品栏",

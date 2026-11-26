@@ -470,6 +470,8 @@
   "message.battlecorrection.slots.no_inventory": "You have no slot types, so Curios gave you no curios inventory. In dev set devCurioSlots to true and /reload; in normal play other accessory mods usually assign the slots",
   "message.battlecorrection.slots.no_curios": "Curios is not installed on the server",
   "message.battlecorrection.slots.bad_id": "Invalid slot ID: %s",
+  "message.battlecorrection.slots.trinkets.no_inventory": "You have no trinket slots. Trinkets does not assign any slots to players by itself; they must be assigned by another mod or a data pack",
+  "message.battlecorrection.slots.trinkets.not_assigned": "You do not have the %s slot. Trinkets can only change the count of slots already assigned to players; assign it to players with a data pack (data/trinkets/entities) first",
   "gui.battlecorrection.editor.slots.no_inventory": "You have no slot types at all. Curios only attaches a curios inventory to players that have at least one slot type; with none there is no inventory and neither commands nor this page can change anything.",
   "gui.battlecorrection.editor.slots.no_inventory.fix": "Dev fix: open config/battlecorrection-attribute.toml, set devCurioSlots to true, save, then /reload in game (or rejoin the world). You'll get Curios' 10 default slot types, 1 each, and can adjust them here. Keep it off in normal play; other accessory mods usually assign the slots.",
   "config.battlecorrection.devCurioSlots": "Dev: default curio slots for players",
