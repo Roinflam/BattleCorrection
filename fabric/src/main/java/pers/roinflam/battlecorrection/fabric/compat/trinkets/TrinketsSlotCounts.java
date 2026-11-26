@@ -1,5 +1,6 @@
 package pers.roinflam.battlecorrection.fabric.compat.trinkets;
 
+import dev.emi.trinkets.TrinketPlayerScreenHandler;
 import dev.emi.trinkets.api.TrinketInventory;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -59,7 +60,7 @@ final class TrinketsSlotCounts {
             // 先把物品退回背包，等 Trinkets 下一刻按"格子变空"正常卸下，再改格子数。
             PENDING.add(new Pending(player, slotId, target, player.server.getTickCount()));
         } else {
-            apply(inventory, target);
+            apply(player, inventory, target);
         }
         LogUtil.info(String.format("%s 把自己的饰品栏 %s 数量从 %d 改为 %d", player.getName().getString(), slotId, before, target));
         return Component.translatable("message.battlecorrection.slots.set", CurioMark.slotName(slotId), target)
@@ -91,7 +92,7 @@ final class TrinketsSlotCounts {
             if (returnExcess(pending.player(), inventory, pending.target())) {
                 again.add(new Pending(pending.player(), pending.slotId(), pending.target(), now));
             } else {
-                apply(inventory, pending.target());
+                apply(pending.player(), inventory, pending.target());
             }
         }
         PENDING.addAll(again);
@@ -120,11 +121,20 @@ final class TrinketsSlotCounts {
         return moved;
     }
 
+    private static void apply(ServerPlayer player, TrinketInventory inventory, int target) {
+        applyModifier(inventory, target);
+        // Trinkets 要到玩家自己那一刻的 tick 才重建背包界面里的饰品格，而 ServerPlayer.tick 里的 broadcastChanges 在它前面：
+        // 缩了格子以后旧格子按原下标去读，越界把服务端整个崩掉。这里改完马上重建。
+        if (player.inventoryMenu instanceof TrinketPlayerScreenHandler handler) {
+            handler.trinkets$updateTrinketSlots(false);
+        }
+    }
+
     /**
      * 格子数 = (基础 + 加值合计 + 基础 × 乘基础合计) × 各乘总值，取整（TrinketInventory.update）。
      * 反解出本模组那条加值该是多少；别的模组的修饰符照算在内，所以它们以后变了格子数会跟着变，和 Curios 的 grow / shrink 一样。
      */
-    private static void apply(TrinketInventory inventory, int target) {
+    private static void applyModifier(TrinketInventory inventory, int target) {
         inventory.removeModifier(MODIFIER_ID);
         double base = inventory.getSlotType().getAmount();
         double add = 0;
