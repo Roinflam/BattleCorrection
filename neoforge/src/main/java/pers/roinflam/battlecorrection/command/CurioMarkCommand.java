@@ -27,7 +27,6 @@ import pers.roinflam.battlecorrection.compat.CurioMark;
 import pers.roinflam.battlecorrection.config.ConfigAttribute;
 import pers.roinflam.battlecorrection.utils.LogUtil;
 import pers.roinflam.battlecorrection.utils.util.ItemUtil;
-import top.theillusivec4.curios.api.CuriosApi;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -37,6 +36,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import pers.roinflam.battlecorrection.compat.slots.SlotBackends;
 
 /**
  * 饰品栏标记与附加属性命令（需要 OP 2 级）
@@ -144,7 +144,7 @@ public final class CurioMarkCommand {
         }
 
         String slotId = readSlot(context);
-        if (!CurioMark.ANY.equals(slotId) && !CuriosApi.getSlots(false).containsKey(slotId)) {
+        if (!CurioMark.ANY.equals(slotId) && !SlotBackends.get().slotIds(false).contains(slotId)) {
             source.sendFailure(Component.translatable("command.battlecorrection.curio.unknown_slot", slotId));
             return 0;
         }
@@ -294,7 +294,7 @@ public final class CurioMarkCommand {
                     String.join(" / ", OPERATION_NAMES)));
             return 0;
         }
-        if (!CurioMark.ANY.equals(slotId) && !CuriosApi.getSlots(false).containsKey(slotId)) {
+        if (!CurioMark.ANY.equals(slotId) && !SlotBackends.get().slotIds(false).contains(slotId)) {
             source.sendFailure(Component.translatable("command.battlecorrection.curio.unknown_slot", slotId));
             return 0;
         }
@@ -549,7 +549,7 @@ public final class CurioMarkCommand {
      */
     @Nonnull
     private static CompletableFuture<Suggestions> suggestAllSlots(@Nonnull SuggestionsBuilder builder) {
-        List<String> slotIds = new ArrayList<>(CuriosApi.getSlots(false).keySet());
+        List<String> slotIds = new ArrayList<>(SlotBackends.get().slotIds(false));
         slotIds.sort(String::compareTo);
         return buildOrderedSuggestions(builder, true, slotIds);
     }

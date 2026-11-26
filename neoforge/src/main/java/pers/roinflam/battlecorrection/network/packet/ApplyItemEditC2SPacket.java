@@ -14,7 +14,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
+import pers.roinflam.battlecorrection.network.PacketContext;
 import pers.roinflam.battlecorrection.editor.ItemEditTarget;
 import pers.roinflam.battlecorrection.editor.ItemEditorAccess;
 import pers.roinflam.battlecorrection.utils.LogUtil;
@@ -96,8 +96,8 @@ public class ApplyItemEditC2SPacket {
      *
      * @param ctx 网络上下文
      */
-    public void handle(@Nonnull IPayloadContext ctx) {
-        ServerPlayer player = ctx.player() instanceof ServerPlayer serverPlayer ? serverPlayer : null;
+    public void handle(@Nonnull PacketContext ctx) {
+        ServerPlayer player = ctx.sender();
         if (player == null) {
             return;
         }

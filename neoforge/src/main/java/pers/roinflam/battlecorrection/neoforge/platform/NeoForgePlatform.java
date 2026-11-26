@@ -17,6 +17,7 @@ import pers.roinflam.battlecorrection.platform.Platform;
 
 import javax.annotation.Nullable;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.function.UnaryOperator;
 
 public final class NeoForgePlatform implements Platform {
@@ -44,6 +45,11 @@ public final class NeoForgePlatform implements Platform {
         }
         // 模组构造期 ModList 可能还没建好，退回加载器的早期清单
         return LoadingModList.get().getModFileById(modId) != null;
+    }
+
+    @Override
+    public Optional<String> modDisplayName(String modId) {
+        return ModList.get().getModContainerById(modId).map(container -> container.getModInfo().getDisplayName());
     }
 
     @Override

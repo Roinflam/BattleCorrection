@@ -5,7 +5,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
+import pers.roinflam.battlecorrection.network.PacketContext;
 import net.minecraft.network.FriendlyByteBuf;
 import pers.roinflam.battlecorrection.client.editor.ItemEditorClient;
 import pers.roinflam.battlecorrection.editor.EditorPage;
@@ -70,7 +70,7 @@ public class OpenItemEditorS2CPacket implements CustomPacketPayload {
      *
      * @param ctx 网络上下文
      */
-    public void handle(@Nonnull IPayloadContext ctx) {
+    public void handle(@Nonnull PacketContext ctx) {
         ItemEditorClient.openFromServer(target, page);
     }
 

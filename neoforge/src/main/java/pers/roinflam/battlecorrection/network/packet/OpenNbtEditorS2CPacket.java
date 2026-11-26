@@ -1,6 +1,6 @@
 package pers.roinflam.battlecorrection.network.packet;
 
-import net.neoforged.neoforge.network.handling.IPayloadContext;
+import pers.roinflam.battlecorrection.network.PacketContext;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -48,7 +48,7 @@ public class OpenNbtEditorS2CPacket {
         return new OpenNbtEditorS2CPacket(target, tag == null ? new CompoundTag() : tag, name, page);
     }
 
-    public void handle(@Nonnull IPayloadContext ctx) {
+    public void handle(@Nonnull PacketContext ctx) {
         ItemEditorClient.openNbtFromServer(target, tag, name, page);
     }
 }

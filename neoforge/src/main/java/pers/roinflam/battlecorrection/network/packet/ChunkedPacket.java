@@ -9,10 +9,9 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
+import pers.roinflam.battlecorrection.network.PacketContext;
 import pers.roinflam.battlecorrection.editor.ItemEditorAccess;
 import pers.roinflam.battlecorrection.network.ModNetwork;
 import pers.roinflam.battlecorrection.utils.LogUtil;
@@ -272,9 +271,9 @@ public abstract class ChunkedPacket implements CustomPacketPayload {
      *
      * @param ctx 网络上下文
      */
-    public void handle(@Nonnull IPayloadContext ctx) {
-        boolean onServer = ctx.flow() == PacketFlow.SERVERBOUND;
-        ServerPlayer sender = onServer && ctx.player() instanceof ServerPlayer serverPlayer ? serverPlayer : null;
+    public void handle(@Nonnull PacketContext ctx) {
+        boolean onServer = ctx.toServer();
+        ServerPlayer sender = onServer ? ctx.sender() : null;
         if (onServer && sender == null) {
             return;
         }
@@ -327,7 +326,7 @@ public abstract class ChunkedPacket implements CustomPacketPayload {
             System.arraycopy(part, 0, joined, offset, part.length);
             offset += part.length;
         }
-        RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(joined), ctx.player().registryAccess());
+        RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(joined), ctx.registryAccess());
         try {
             switch (kind) {
                 case APPLY_ITEM -> ApplyItemEditC2SPacket.decode(buf).handle(ctx);

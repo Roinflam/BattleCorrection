@@ -14,7 +14,6 @@ import pers.roinflam.battlecorrection.event.ItemTooltipEvent;
 import pers.roinflam.battlecorrection.bus.EventPriority;
 import pers.roinflam.battlecorrection.bus.SubscribeEvent;
 import pers.roinflam.battlecorrection.compat.CurioMark;
-import top.theillusivec4.curios.api.CuriosApi;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -24,6 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import pers.roinflam.battlecorrection.compat.slots.SlotBackends;
 
 /**
  * 饰品栏标记与附加属性的物品提示（仅客户端）
@@ -88,7 +88,7 @@ public final class CurioMarkTooltipHandler {
      */
     private static boolean curiosRecognizes(@Nonnull ItemStack stack) {
         try {
-            return !CuriosApi.getItemStackSlots(stack, true).isEmpty();
+            return !SlotBackends.get().validSlots(stack, true).isEmpty();
         } catch (Exception e) {
             return false;
         }
@@ -108,7 +108,7 @@ public final class CurioMarkTooltipHandler {
         // Curios 已经认出来的饰品栏（客户端侧数据）
         Set<String> known;
         try {
-            known = CuriosApi.getItemStackSlots(stack, true).keySet();
+            known = SlotBackends.get().validSlots(stack, true);
         } catch (Exception e) {
             known = Collections.emptySet();
         }

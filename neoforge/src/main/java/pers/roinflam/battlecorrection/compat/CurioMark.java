@@ -31,6 +31,8 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.Set;
 import java.util.UUID;
+import pers.roinflam.battlecorrection.compat.slots.SlotBackends;
+import pers.roinflam.battlecorrection.platform.Services;
 
 /**
  * 饰品栏标记与附加属性
@@ -48,12 +50,12 @@ import java.util.UUID;
  * <p>
  * 为什么不直接用 Curios 原生的饰品属性（1.21.1 是 {@code curios:attribute_modifiers} 组件）：Curios 一旦发现物品上有它，
  * 就会跳过饰品自己的属性方法，饰品原本的护甲、幸运等属性会被整个替换掉。
- * 用自己的数据 + CurioAttributeModifierEvent 追加（见 {@link CurioMarkEvents}），
+ * 用自己的数据 + CurioAttributeModifierEvent 追加（见 {@code CurioMarkEvents}），
  * 原饰品的动态属性、配置属性和特殊逻辑全部保留。
  * <p>
  * 标记过的物品"只当饰品用"（{@link #isCurioOnly(ItemStack)}）：
  * 它自身的属性（防具的护甲、武器的攻击力、属性修饰符组件、其他模组加上去的属性）
- * 只在放进饰品栏时生效，拿在手上、穿在身上一律不给（{@link CurioMarkEvents} 在 NeoForge 的
+ * 只在放进饰品栏时生效，拿在手上、穿在身上一律不给（{@code CurioMarkEvents} 在 NeoForge 的
  * ItemAttributeModifierEvent 里清空）；原本是防具的，标记后不能再穿到盔甲栏（见 {@code LivingEntityMixin}）。
  * <p>
  * 这个类不引用任何 Curios 的类，没装 Curios 时加载也不会出错，服务端和客户端都能用。
@@ -351,7 +353,7 @@ public final class CurioMark {
      * @return true = 原本会穿到盔甲栏
      */
     public static boolean isArmorType(@Nonnull ItemStack stack) {
-        EquipmentSlot forgeSlot = stack.getEquipmentSlot();
+        EquipmentSlot forgeSlot = Services.platform().equipmentSlotOf(stack);
         if (forgeSlot != null) {
             return forgeSlot.getType() == EquipmentSlot.Type.HUMANOID_ARMOR;
         }
@@ -372,7 +374,7 @@ public final class CurioMark {
      * @return true = 只当饰品用
      */
     public static boolean isCurioOnly(@Nonnull ItemStack stack) {
-        return CuriosIntegration.isCuriosLoaded()
+        return SlotBackends.present()
                 && isMarked(stack)
                 && ConfigAttribute.CURIO_MARK_ENABLED.get();
     }
@@ -413,7 +415,7 @@ public final class CurioMark {
         boolean previous = COLLECTING_ITEM_MODIFIERS.get();
         COLLECTING_ITEM_MODIFIERS.set(Boolean.TRUE);
         try {
-            ItemAttributeModifiers modifiers = stack.getAttributeModifiers();
+            ItemAttributeModifiers modifiers = Services.platform().attributeModifiersOf(stack);
             for (ItemAttributeModifiers.Entry entry : modifiers.modifiers()) {
                 if (!appliesToAnySlot(entry.slot())) {
                     continue;
@@ -638,8 +640,7 @@ public final class CurioMark {
         if (ANY.equals(slotId)) {
             return Component.translatable("command.battlecorrection.curio.any");
         }
-        // Curios 和添加饰品栏的模组都会提供 curios.identifier.<id> 的翻译
-        return Component.translatable("curios.identifier." + slotId);
+        return Component.translatable(SlotBackends.get().slotNameKey(slotId));
     }
 
     /**

@@ -1,4 +1,4 @@
-package pers.roinflam.battlecorrection;
+package pers.roinflam.battlecorrection.neoforge;
 
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.ModContainer;
@@ -8,7 +8,7 @@ import pers.roinflam.battlecorrection.config.ClothConfigScreen;
 import pers.roinflam.battlecorrection.utils.Reference;
 
 /**
- * 战斗修正的客户端入口：只在客户端加载，负责登记模组列表里的「配置」按钮。
+ * NeoForge 的客户端入口：只在客户端加载，负责登记模组列表里的「配置」按钮。
  * <p>
  * 配置界面工厂会引用 {@code Screen} 等客户端类，写进主类的话专用服加载主类时有被连带解析的风险。
  * NeoForge 允许同一个 modid 有多个入口类，{@code dist = Dist.CLIENT} 的入口只在客户端实例化。
@@ -17,9 +17,9 @@ import pers.roinflam.battlecorrection.utils.Reference;
  * </p>
  */
 @Mod(value = Reference.MOD_ID, dist = Dist.CLIENT)
-public class BattleCorrectionClient {
+public final class BattleCorrectionNeoForgeClient {
 
-    public BattleCorrectionClient(ModContainer container) {
+    public BattleCorrectionNeoForgeClient(ModContainer container) {
         container.registerExtensionPoint(IConfigScreenFactory.class,
                 (modContainer, parent) -> ClothConfigScreen.createConfigScreen(parent));
     }

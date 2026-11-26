@@ -1,4 +1,4 @@
-package pers.roinflam.battlecorrection.compat;
+package pers.roinflam.battlecorrection.neoforge.compat;
 
 import net.minecraft.resources.ResourceLocation;
 import pers.roinflam.battlecorrection.config.ConfigAttribute;
@@ -6,6 +6,7 @@ import pers.roinflam.battlecorrection.utils.LogUtil;
 import pers.roinflam.battlecorrection.utils.Reference;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotResult;
+import pers.roinflam.battlecorrection.compat.CurioMark;
 
 /**
  * 饰品栏校验器 {@code battlecorrection:mark}：物品带对应标记就算"能放进这个饰品栏"
@@ -20,7 +21,7 @@ import top.theillusivec4.curios.api.SlotResult;
  * （校验器是并集，不影响原来的 curios:tag）。这样标记物品在第二条路上也是合法的：Shift 能放、提示框由 Curios 自己显示栏位、
  * 就算哪次事件没放行也还有默认判定兜底。其他模组自己加的饰品栏 ID 没法预先挂，仍然只靠事件那条路。
  * <p>
- * 这个类引用了 Curios 的类，只能在 {@link CuriosIntegration#isCuriosLoaded()} 为 true 时调用。
+ * 这个类引用了 Curios 的类，只在装了 Curios 时由 {@link CuriosIntegration#init()} 注册。
  */
 public final class CurioMarkValidator {
 

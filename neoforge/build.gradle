@@ -47,9 +47,11 @@ dependencies {
         }
     }
 
-    // Curios 是可选联动：编译时可见，运行时由玩家自己装（开发环境里也装上，方便测试）
+    // Curios 是可选联动：编译时可见，运行时由玩家自己装（开发环境里也装上，方便测试；-PnoCurios 测没装的情况）
     compileOnly "top.theillusivec4.curios:curios-neoforge:${rootProject.curios_version}"
-    runtimeOnly "top.theillusivec4.curios:curios-neoforge:${rootProject.curios_version}"
+    if (!project.hasProperty('noCurios')) {
+        runtimeOnly "top.theillusivec4.curios:curios-neoforge:${rootProject.curios_version}"
+    }
 }
 
 // IDE 里起开发运行时，MDG 生成的运行配置只先跑 prepareXxxRun；让它带上编译和资源处理

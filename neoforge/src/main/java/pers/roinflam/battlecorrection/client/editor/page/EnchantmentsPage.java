@@ -13,9 +13,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.tags.EnchantmentTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
-import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
-import net.neoforged.fml.ModList;
 import pers.roinflam.battlecorrection.client.editor.EditorSession;
 import pers.roinflam.battlecorrection.client.editor.EditorTheme;
 import pers.roinflam.battlecorrection.client.editor.ItemEditorScreen;
@@ -24,6 +22,8 @@ import pers.roinflam.battlecorrection.client.editor.widget.FlatEditBox;
 import pers.roinflam.battlecorrection.client.editor.widget.PopupList;
 import pers.roinflam.battlecorrection.client.editor.widget.ScrollList;
 import pers.roinflam.battlecorrection.editor.EditorPage;
+import pers.roinflam.battlecorrection.mixin.access.EnchantmentHelperInvoker;
+import pers.roinflam.battlecorrection.platform.Services;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -280,7 +280,7 @@ public class EnchantmentsPage extends EditorPageBase {
         if (currentList != null && currentList.hoveredItem() != null) {
             Entry hovered = currentList.hoveredItem();
             renderEnchantmentTooltip(g, mouseX, mouseY, hovered.enchantment, hovered.id, hovered.level,
-                    session.working().supportsEnchantment(hovered.enchantment));
+                    Services.platform().supportsEnchantment(session.working(), hovered.enchantment));
         }
     }
 
@@ -366,9 +366,7 @@ public class EnchantmentsPage extends EditorPageBase {
         if ("minecraft".equals(namespace)) {
             return "Minecraft";
         }
-        return ModList.get().getModContainerById(namespace)
-                .map(container -> container.getModInfo().getDisplayName())
-                .orElse(namespace);
+        return Services.platform().modDisplayName(namespace).orElse(namespace);
     }
 
     /**
@@ -378,7 +376,7 @@ public class EnchantmentsPage extends EditorPageBase {
         allChoices.clear();
         ItemStack working = session.working();
         session.registries().lookupOrThrow(Registries.ENCHANTMENT).listElements().forEach(enchantment ->
-                allChoices.add(new Choice(enchantment, enchantment.key().location(), working.supportsEnchantment(enchantment))));
+                allChoices.add(new Choice(enchantment, enchantment.key().location(), Services.platform().supportsEnchantment(working, enchantment))));
         // 能附的在前；同组内 Minecraft 先、其他模组按模组名；再按附魔名
         allChoices.sort(Comparator.comparing((Choice choice) -> !choice.applicable)
                 .thenComparing(choice -> !"minecraft".equals(choice.id.getNamespace()))
@@ -555,7 +553,7 @@ public class EnchantmentsPage extends EditorPageBase {
     @Nonnull
     private ItemEnchantments currentEnchantments() {
         ItemStack working = session.working();
-        return working.getOrDefault(EnchantmentHelper.getComponentType(working), ItemEnchantments.EMPTY);
+        return working.getOrDefault(EnchantmentHelperInvoker.battlecorrection$getComponentType(working), ItemEnchantments.EMPTY);
     }
 
     /**
@@ -595,7 +593,7 @@ public class EnchantmentsPage extends EditorPageBase {
             mutable.set(entry.enchantment, Mth.clamp(entry.level, 1, MAX_LEVEL));
         }
         ItemEnchantments result = mutable.toImmutable();
-        working.set(EnchantmentHelper.getComponentType(working), result);
+        working.set(EnchantmentHelperInvoker.battlecorrection$getComponentType(working), result);
         written = result;
     }
 }

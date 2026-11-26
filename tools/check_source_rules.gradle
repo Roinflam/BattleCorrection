@@ -3,7 +3,7 @@
 // 1. common 里不许引用加载器和饰品栏库的类，平台差异一律走 platform/ 的接口。
 //    例外只有配置库：Forge Config API Port 在 Fabric 上提供同名的 ModConfigSpec / ForgeConfigSpec，只许在 config/ 里用。
 // 2. common 里 client/ 包以外不许引用 net.minecraft.client：专用服上没有这些类，一解析到就 NoClassDefFoundError。
-//    现有的两个例外登记在 clientExceptions，不再新增。
+//    mixin/client/ 也算客户端包（只登记在 mixin 配置的 client 段里）。现有的两个例外登记在 clientExceptions，不再新增。
 // 3. 带模组自己 @EventBusSubscriber 的类和 event/Subscribers 登记表一一对应：订阅类靠这张表加载，漏登记就静默不生效。
 //    注解要紧挨在类声明前面（中间只隔别的注解），嵌套类只认一层。
 // 4. common 里不许出现 SRG 名（m_数字_）和 ObfuscationReflectionHelper：NeoForge / Fabric 运行期都是 Mojang 名。
@@ -50,7 +50,7 @@ tasks.register('checkSourceRules') {
                     problems << "common/${rel}:${lineOf(code, m.start())}: " +
                             (isConfig ? '配置库只许在 config/ 里用：' : 'common 里不许引用加载器或饰品栏库的类，走 platform/ 接口：') + name
                 }
-                if (!rel.startsWith('client/') && !clientExceptions.contains(rel)) {
+                if (!rel.startsWith('client/') && !rel.startsWith('mixin/client/') && !clientExceptions.contains(rel)) {
                     def mc = clientRef.matcher(code)
                     while (mc.find()) problems << "common/${rel}:${lineOf(code, mc.start())}: 客户端类只许在 client/ 包里用：${mc.group()}"
                 }

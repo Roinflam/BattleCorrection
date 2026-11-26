@@ -4,9 +4,8 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.registries.DeferredRegister;
-import net.neoforged.neoforge.registries.DeferredHolder;
-import pers.roinflam.battlecorrection.utils.Reference;
+import pers.roinflam.battlecorrection.platform.Services;
+import java.util.function.Supplier;
 
 /**
  * 创造模式标签页注册类
@@ -14,17 +13,11 @@ import pers.roinflam.battlecorrection.utils.Reference;
 public class ModCreativeTabs {
 
     /**
-     * 创造模式标签页延迟注册器
-     */
-    public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS =
-            DeferredRegister.create(Registries.CREATIVE_MODE_TAB, Reference.MOD_ID);
-
-    /**
      * 战斗修正标签页
      */
-    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> BATTLE_CORRECTION_TAB = CREATIVE_MODE_TABS.register(
-            "battlecorrection_tab",
-            () -> CreativeModeTab.builder()
+    public static final Supplier<CreativeModeTab> BATTLE_CORRECTION_TAB = Services.registry().register(
+            Registries.CREATIVE_MODE_TAB, "battlecorrection_tab",
+            () -> Services.registry().creativeTabBuilder()
                     .icon(() -> new ItemStack(ModItems.ENEMY_STAFF.get()))
                     .title(Component.translatable("itemGroup.battlecorrection_tab"))
                     .displayItems((parameters, output) -> {
@@ -49,4 +42,7 @@ public class ModCreativeTabs {
                     })
                     .build()
     );
+
+    public static void init() {
+    }
 }

@@ -1,4 +1,4 @@
-package pers.roinflam.battlecorrection.compat;
+package pers.roinflam.battlecorrection.neoforge.compat;
 
 import com.mojang.serialization.MapCodec;
 import net.minecraft.resources.ResourceLocation;

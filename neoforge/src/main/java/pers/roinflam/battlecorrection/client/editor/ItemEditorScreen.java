@@ -24,7 +24,6 @@ import pers.roinflam.battlecorrection.client.editor.page.TagsPage;
 import pers.roinflam.battlecorrection.client.editor.page.TemplatesPage;
 import pers.roinflam.battlecorrection.client.editor.widget.FlatButton;
 import pers.roinflam.battlecorrection.client.editor.widget.TabButton;
-import pers.roinflam.battlecorrection.compat.CuriosIntegration;
 import pers.roinflam.battlecorrection.editor.EditorPage;
 import pers.roinflam.battlecorrection.editor.ItemEditorAccess;
 import pers.roinflam.battlecorrection.network.packet.ApplyItemEditC2SPacket;
@@ -36,6 +35,7 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
+import pers.roinflam.battlecorrection.compat.slots.SlotBackends;
 
 /**
  * 物品编辑器主界面
@@ -158,13 +158,13 @@ public class ItemEditorScreen extends Screen {
             pages.add(new EnchantmentsPage(this, session));
             pages.add(new AttributesPage(this, session));
             // 饰品栏相关的两页只在装了 Curios 时才有，没装连标签都不显示
-            if (CuriosIntegration.isCuriosLoaded()) {
+            if (SlotBackends.present()) {
                 pages.add(new CuriosPage(this, session));
             }
             pages.add(new NbtTreePage(this, session));
             pages.add(new RawNbtPage(this, session));
             pages.add(new TemplatesPage(this, session));
-            if (CuriosIntegration.isCuriosLoaded()) {
+            if (SlotBackends.present()) {
                 pages.add(new PlayerSlotsPage(this, session));
             }
         } else {

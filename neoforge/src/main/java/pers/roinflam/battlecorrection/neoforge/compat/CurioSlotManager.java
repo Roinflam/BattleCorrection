@@ -1,4 +1,4 @@
-package pers.roinflam.battlecorrection.compat;
+package pers.roinflam.battlecorrection.neoforge.compat;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
@@ -21,7 +21,8 @@ import javax.annotation.Nullable;
 import java.util.Optional;
 import java.util.SortedMap;
 import java.util.TreeMap;
-import java.util.regex.Pattern;
+import pers.roinflam.battlecorrection.compat.CurioMark;
+import pers.roinflam.battlecorrection.compat.slots.SlotBackend;
 
 /**
  * 玩家饰品栏数量管理（服务端，测试用）
@@ -35,7 +36,7 @@ import java.util.regex.Pattern;
  * 所以把编辑器设过的数量记在玩家的持久化 NBT 里，登录和重生后再按记录加回去。
  * <p>
  * 引用了 Curios 的实现类（CurioStacksHandler、SPacketSyncCurios），版本对应 9.5.1（1.21.1）；
- * 只能在 {@link CuriosIntegration#isCuriosLoaded()} 为 true 时调用。
+ * 只在装了 Curios 时经 {@link CuriosBackend} 调用。
  */
 public final class CurioSlotManager {
 
@@ -44,24 +45,7 @@ public final class CurioSlotManager {
      */
     public static final String TAG_SLOT_COUNTS = "BattleCorrectionCurioSlotCounts";
 
-    /**
-     * 单种饰品栏数量上限
-     */
-    public static final int MAX_SLOTS = 64;
-
-    private static final Pattern ID_PATTERN = Pattern.compile("[a-z0-9_.\\-]{1,32}");
-
     private CurioSlotManager() {
-    }
-
-    /**
-     * 饰品栏 ID 是否合法（小写字母、数字、下划线、点、横线，1-32 位）
-     *
-     * @param slotId ID
-     * @return true = 合法
-     */
-    public static boolean isValidId(@Nullable String slotId) {
-        return slotId != null && ID_PATTERN.matcher(slotId).matches();
     }
 
     /**
@@ -74,7 +58,7 @@ public final class CurioSlotManager {
      */
     @Nonnull
     public static Component setSlotCount(@Nonnull ServerPlayer player, @Nonnull String slotId, int amount) {
-        int target = Mth.clamp(amount, 0, MAX_SLOTS);
+        int target = Mth.clamp(amount, 0, SlotBackend.MAX_SLOTS);
         ICuriosItemHandler handler = CuriosApi.getCuriosInventory(player).orElse(null);
         if (handler == null) {
             return Component.translatable("message.battlecorrection.slots.no_inventory").withStyle(ChatFormatting.RED);
@@ -106,10 +90,10 @@ public final class CurioSlotManager {
         }
         int applied = 0;
         for (String slotId : counts.getAllKeys()) {
-            if (!isValidId(slotId)) {
+            if (!SlotBackend.DEFAULT_ID_PATTERN.matcher(slotId).matches()) {
                 continue;
             }
-            int target = Mth.clamp(counts.getInt(slotId), 0, MAX_SLOTS);
+            int target = Mth.clamp(counts.getInt(slotId), 0, SlotBackend.MAX_SLOTS);
             if (currentCount(handler, slotId) != target) {
                 apply(player, handler, slotId, target);
                 applied++;

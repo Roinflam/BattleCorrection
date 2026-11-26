@@ -12,6 +12,7 @@ import net.minecraft.world.item.enchantment.Enchantment;
 
 import javax.annotation.Nullable;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.function.UnaryOperator;
 
 /** 加载器相关的查询和原版里只有加载器补丁才有的成员。实现由平台模块在 META-INF/services 里登记，经 {@link Services#platform()} 取。 */
@@ -25,6 +26,11 @@ public interface Platform {
     Path configDir();
 
     boolean isModLoaded(String modId);
+
+    /** 模组列表里显示的名字；没装这个模组时为空。 */
+    default Optional<String> modDisplayName(String modId) {
+        return Optional.empty();
+    }
 
     /** 跟着实体存盘的自定义数据。NeoForge 是 {@code getPersistentData()}，Fabric 由本模组自己存。 */
     CompoundTag persistentData(Entity entity);

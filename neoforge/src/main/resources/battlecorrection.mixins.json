@@ -7,9 +7,13 @@
     "CuriosContainerMixin",
     "MixinLivingEntityTick",
     "damage.MixinLivingEntityDamageStages",
-    "damage.MixinPlayerDamageStages"
+    "damage.MixinPlayerDamageStages",
+    "access.LivingEntityInvoker",
+    "access.EnchantmentHelperInvoker"
   ],
-  "client": [],
+  "client": [
+    "client.AbstractContainerScreenAccessor"
+  ],
   "server": [],
   "injectors": {
     "defaultRequire": 1

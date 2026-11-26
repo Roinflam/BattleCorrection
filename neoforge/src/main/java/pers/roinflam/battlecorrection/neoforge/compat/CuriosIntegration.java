@@ -1,9 +1,9 @@
-package pers.roinflam.battlecorrection.compat;
+package pers.roinflam.battlecorrection.neoforge.compat;
 
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.neoforge.common.NeoForge;
 import pers.roinflam.battlecorrection.bus.BattleBus;
+import pers.roinflam.battlecorrection.compat.slots.SlotBackends;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLEnvironment;
 import pers.roinflam.battlecorrection.handlers.CurioMarkTooltipHandler;
@@ -12,7 +12,7 @@ import pers.roinflam.battlecorrection.utils.LogUtil;
 /**
  * Curios模组集成类（替代1.12.2的Baubles）
  * <p>
- * 只做两件事：检测 Curios 是否存在，存在时注册 {@link CurioMarkValidator}（饰品栏校验器）、
+ * 只做两件事：检测 Curios 是否存在，存在时装上 {@link CuriosBackend}，注册 {@link CurioMarkValidator}（饰品栏校验器）、
  * {@link CurioMarkEvents}（两端事件）和 {@link CurioMarkTooltipHandler}（客户端）。这几个类引用了 Curios 的类，
  * 不能用 @EventBusSubscriber 自动注册，否则没装 Curios 时启动就会找不到类而崩溃。
  * <p>
@@ -20,29 +20,18 @@ import pers.roinflam.battlecorrection.utils.LogUtil;
  * 不论是 Curios 自己的属性、命令追加的附加属性、还是物品上原版格式的 AttributeModifiers，
  * 都在饰品戴上时作为真正的实体属性修饰符加到身上，摘下时由 Curios 移除。
  */
-public class CuriosIntegration {
+public final class CuriosIntegration {
 
-    /**
-     * Curios 是否已加载
-     */
-    private static boolean curiosLoaded = false;
-
-    /**
-     * Curios 是否已加载
-     *
-     * @return true = 已加载
-     */
-    public static boolean isCuriosLoaded() {
-        return curiosLoaded;
+    private CuriosIntegration() {
     }
 
     /**
-     * 初始化：检测 Curios 并注册相关事件（主类构造时调用）
+     * 检测 Curios，装了就装上饰品栏后端并注册相关事件（通用设置阶段调用）
      */
     public static void init() {
-        curiosLoaded = ModList.get().isLoaded("curios");
-        if (curiosLoaded) {
+        if (ModList.get().isLoaded("curios")) {
             // 只有装了 Curios 才注册，这几个类都引用了 Curios 的类
+            SlotBackends.install(new CuriosBackend());
             CurioMarkValidator.register();
             NeoForge.EVENT_BUS.register(CurioMarkEvents.class);
             if (FMLEnvironment.dist == Dist.CLIENT) {

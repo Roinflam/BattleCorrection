@@ -1,36 +1,34 @@
 package pers.roinflam.battlecorrection.command;
 
-import net.neoforged.neoforge.event.RegisterCommandsEvent;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.ModList;
-import net.neoforged.fml.common.EventBusSubscriber;
+import com.mojang.brigadier.CommandDispatcher;
+import net.minecraft.commands.CommandSourceStack;
+import pers.roinflam.battlecorrection.compat.slots.SlotBackends;
 import pers.roinflam.battlecorrection.utils.LogUtil;
-import pers.roinflam.battlecorrection.utils.Reference;
 
 import javax.annotation.Nonnull;
 
 /**
  * 命令注册入口
  * <p>
- * 这个类本身不引用 Curios；只有检测到装了 Curios 才会去调用 {@link CurioMarkCommand}，
- * 没装 Curios 时 CurioMarkCommand 这个类根本不会被加载，也就不会因为找不到 Curios 的类而崩溃。
+ * 没装饰品栏库时不注册 {@link CurioMarkCommand}（它的子命令全是给饰品栏用的）。
  * {@link ItemEditorCommand} 不依赖 Curios，始终注册。
  */
-@EventBusSubscriber(modid = Reference.MOD_ID)
-public class ModCommands {
+public final class ModCommands {
+
+    private ModCommands() {
+    }
 
     /**
-     * 服务器注册命令时触发（每次开服、/reload 都会触发）
+     * 服务器注册命令时由平台入口调用（每次开服、/reload 都会调）
      *
-     * @param evt 命令注册事件
+     * @param dispatcher 命令分发器
      */
-    @SubscribeEvent
-    public static void onRegisterCommands(@Nonnull RegisterCommandsEvent evt) {
-        ItemEditorCommand.register(evt.getDispatcher());
+    public static void register(@Nonnull CommandDispatcher<CommandSourceStack> dispatcher) {
+        ItemEditorCommand.register(dispatcher);
         LogUtil.info("已注册 /battlecorrection edit 命令");
 
-        if (ModList.get().isLoaded("curios")) {
-            CurioMarkCommand.register(evt.getDispatcher());
+        if (SlotBackends.present()) {
+            CurioMarkCommand.register(dispatcher);
             LogUtil.info("已注册 /battlecorrection curio 命令");
         } else {
             LogUtil.info("未检测到 Curios，跳过 /battlecorrection curio 命令注册");

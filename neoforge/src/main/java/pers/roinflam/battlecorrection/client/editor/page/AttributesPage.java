@@ -20,7 +20,6 @@ import net.minecraft.world.entity.ai.attributes.RangedAttribute;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
-import net.neoforged.fml.ModList;
 import pers.roinflam.battlecorrection.client.editor.CurioSlotsClient;
 import pers.roinflam.battlecorrection.client.editor.EditorSession;
 import pers.roinflam.battlecorrection.client.editor.EditorTheme;
@@ -30,8 +29,8 @@ import pers.roinflam.battlecorrection.client.editor.widget.FlatEditBox;
 import pers.roinflam.battlecorrection.client.editor.widget.PopupList;
 import pers.roinflam.battlecorrection.client.editor.widget.ScrollList;
 import pers.roinflam.battlecorrection.compat.CurioMark;
-import pers.roinflam.battlecorrection.compat.CuriosIntegration;
 import pers.roinflam.battlecorrection.editor.EditorPage;
+import pers.roinflam.battlecorrection.platform.Services;
 import pers.roinflam.battlecorrection.utils.Reference;
 
 import javax.annotation.Nonnull;
@@ -46,6 +45,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import pers.roinflam.battlecorrection.compat.slots.SlotBackends;
 
 /**
  * 属性页
@@ -271,9 +271,7 @@ public class AttributesPage extends EditorPageBase {
         if ("minecraft".equals(namespace)) {
             return "Minecraft";
         }
-        return ModList.get().getModContainerById(namespace)
-                .map(container -> container.getModInfo().getDisplayName())
-                .orElse(namespace);
+        return Services.platform().modDisplayName(namespace).orElse(namespace);
     }
 
     /**
@@ -632,7 +630,7 @@ public class AttributesPage extends EditorPageBase {
             locations.add(Location.of(group));
         }
         locations.add(Location.ALL_EQUIPMENT);
-        if (CuriosIntegration.isCuriosLoaded()) {
+        if (SlotBackends.present()) {
             locations.add(new Location(Location.Kind.CURIO, CurioMark.ANY));
             for (String slotId : CurioSlotsClient.slotIds()) {
                 locations.add(new Location(Location.Kind.CURIO, slotId));

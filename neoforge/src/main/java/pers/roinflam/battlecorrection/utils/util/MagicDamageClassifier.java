@@ -7,15 +7,10 @@ import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
-import net.neoforged.neoforge.common.Tags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.fml.event.config.ModConfigEvent;
 import pers.roinflam.battlecorrection.config.ConfigBattle;
 import pers.roinflam.battlecorrection.utils.LogUtil;
-import pers.roinflam.battlecorrection.utils.Reference;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -63,18 +58,18 @@ import java.util.Set;
  * 没有任何办法区分，那两下会按近战结算。</p>
  *
  * <p><b>性能</b>：配置里的列表会被解析成 {@link Set} 缓存在 {@link Snapshot} 里，
- * 每次伤害事件只做几次 HashSet 查询；配置加载/重载（{@link ModConfigEvent}）或配置界面保存时
+ * 每次伤害事件只做几次 HashSet 查询；配置加载/重载（平台入口转过来）或配置界面保存时
  * 调用 {@link #invalidateCache()} 重建。</p>
  */
-@EventBusSubscriber(modid = Reference.MOD_ID, bus = EventBusSubscriber.Bus.MOD)
 public final class MagicDamageClassifier {
 
     /**
-     * 社区约定的"魔法伤害"tag：NeoForge 自带的 {@code neoforge:is_magic}（{@link Tags.DamageTypes#IS_MAGIC}）
+     * 社区约定的"魔法伤害"tag：NeoForge 自带的 {@code neoforge:is_magic}（Fabric 上没有这个 tag，判定时只会返回 false）
      *
      * <p>1.20.1 用的是 {@code forge:is_magic}，1.21.1 的 NeoForge 把它改成了自己的命名空间。</p>
      */
-    public static final TagKey<DamageType> NEOFORGE_IS_MAGIC = Tags.DamageTypes.IS_MAGIC;
+    public static final TagKey<DamageType> NEOFORGE_IS_MAGIC =
+            TagKey.create(Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath("neoforge", "is_magic"));
 
     /**
      * 通用约定的"魔法伤害"tag：{@code c:is_magic}
@@ -217,18 +212,6 @@ public final class MagicDamageClassifier {
     }
 
     // 配置缓存
-
-    /**
-     * 配置加载/重载事件：让解析缓存失效，下一次判定按新配置重建
-     *
-     * <p>{@link ModConfigEvent} 只会为本模组的配置触发，这里不区分是哪一份，重建代价很小。</p>
-     *
-     * @param event 配置事件
-     */
-    @SubscribeEvent
-    public static void onConfigReload(final ModConfigEvent event) {
-        invalidateCache();
-    }
 
     /**
      * 使缓存失效；配置重载或配置界面保存后调用

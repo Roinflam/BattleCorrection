@@ -18,6 +18,7 @@ import pers.roinflam.battlecorrection.utils.util.AttributesUtil;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
+import pers.roinflam.battlecorrection.platform.Services;
 
 /**
  * 自定义暴击率属性
@@ -62,14 +63,14 @@ public class AttributeCustomCriticalChance {
         }
 
         if (isRangedAttack) {
-            CompoundTag nbt = immediateSource.getPersistentData();
+            CompoundTag nbt = Services.platform().persistentData(immediateSource);
             if (nbt.getBoolean(NBT_CRITICAL_CHECKED)) {
                 return;
             }
             nbt.putBoolean(NBT_CRITICAL_CHECKED, true);
         } else {
             // 近战：先清掉上一次可能残留的结果
-            clearCritical(attacker.getPersistentData());
+            clearCritical(Services.platform().persistentData(attacker));
         }
 
         double attributeValue = AttributesUtil.getAttributeValue(attacker, ModAttributes.CUSTOM_CRITICAL_CHANCE);
@@ -97,7 +98,7 @@ public class AttributeCustomCriticalChance {
         }
 
         if (isCritical) {
-            CompoundTag nbt = isRangedAttack ? immediateSource.getPersistentData() : attacker.getPersistentData();
+            CompoundTag nbt = isRangedAttack ? Services.platform().persistentData(immediateSource) : Services.platform().persistentData(attacker);
             nbt.putBoolean(NBT_IS_CRITICAL, true);
             nbt.putDouble(NBT_CRITICAL_OVERFLOW, overflow);
 
@@ -121,9 +122,9 @@ public class AttributeCustomCriticalChance {
      */
     public static boolean isCriticalHit(@Nullable Entity immediateSource, @Nullable LivingEntity attacker) {
         if (immediateSource != null && !immediateSource.equals(attacker)) {
-            return immediateSource.getPersistentData().getBoolean(NBT_IS_CRITICAL);
+            return Services.platform().persistentData(immediateSource).getBoolean(NBT_IS_CRITICAL);
         } else if (attacker != null) {
-            return attacker.getPersistentData().getBoolean(NBT_IS_CRITICAL);
+            return Services.platform().persistentData(attacker).getBoolean(NBT_IS_CRITICAL);
         }
         return false;
     }
@@ -138,9 +139,9 @@ public class AttributeCustomCriticalChance {
      */
     public static double getCriticalOverflow(@Nullable Entity immediateSource, @Nullable LivingEntity attacker) {
         if (immediateSource != null && !immediateSource.equals(attacker)) {
-            return immediateSource.getPersistentData().getDouble(NBT_CRITICAL_OVERFLOW);
+            return Services.platform().persistentData(immediateSource).getDouble(NBT_CRITICAL_OVERFLOW);
         } else if (attacker != null) {
-            CompoundTag nbt = attacker.getPersistentData();
+            CompoundTag nbt = Services.platform().persistentData(attacker);
             double overflow = nbt.getDouble(NBT_CRITICAL_OVERFLOW);
             clearCritical(nbt);
             return overflow;

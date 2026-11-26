@@ -23,6 +23,7 @@ import javax.annotation.Nullable;
 import java.util.Collections;
 import java.util.Objects;
 import java.util.Set;
+import pers.roinflam.battlecorrection.platform.Services;
 
 /**
  * 名字页：改显示名称
@@ -122,7 +123,7 @@ public class NamePage extends EditorPageBase {
     @Override
     protected void build() {
         // 稀有度可能变了（换了物品、加了附魔），每次重建都重新算
-        parent = LegacyComponents.nameParent(session.working().getRarity().getStyleModifier().apply(Style.EMPTY));
+        parent = LegacyComponents.nameParent(Services.platform().rarityStyle(session.working().getRarity()).apply(Style.EMPTY));
         // 用现在的物品：换过物品后 original() 还是打开编辑器时那件。
         // Item#getName(stack) 是去掉自定义名字后原版显示的名字（药水、头颅这类会按 NBT 变），比 getDescription 准
         ItemStack working = session.working();
