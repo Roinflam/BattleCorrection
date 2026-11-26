@@ -8,12 +8,22 @@ import net.minecraft.network.chat.Component;
 import pers.roinflam.battlecorrection.utils.util.MagicDamageClassifier;
 
 import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BiConsumer;
 
 /**
  * Cloth Config 配置界面
  * 提供游戏内可视化配置功能
  */
 public class ClothConfigScreen {
+
+    // 平台模块追加的内容（1.20.1 Forge 是伤害追踪的设置），在客户端入口构造期登记，界面上的位置和顺序固定
+    /** 保存时在两份战斗配置之后调用 */
+    public static final List<Runnable> EXTRA_SAVERS = new ArrayList<>();
+    /** 追加在「调试」分类末尾的条目 */
+    public static final List<BiConsumer<ConfigCategory, ConfigEntryBuilder>> EXTRA_DEBUG_ENTRIES = new ArrayList<>();
+    /** 追加在最后的分类页 */
+    public static final List<BiConsumer<ConfigBuilder, ConfigEntryBuilder>> EXTRA_PAGES = new ArrayList<>();
 
     /**
      * 创建配置界面
@@ -29,7 +39,7 @@ public class ClothConfigScreen {
                     // 保存配置
                     ConfigBattle.SPEC.save();
                     ConfigAttribute.SPEC.save();
-                    ConfigTraceHud.SPEC.save();
+                    EXTRA_SAVERS.forEach(Runnable::run);
                 });
 
         ConfigEntryBuilder entryBuilder = builder.entryBuilder();
@@ -564,100 +574,13 @@ public class ClothConfigScreen {
                 .setSaveConsumer(ConfigBattle.ENABLE_DETAILED_LOGGING::set)
                 .build());
 
-        debugCategory.addEntry(entryBuilder.startBooleanToggle(
-                        Component.translatable("config.battlecorrection.damageTraceOpOnly"),
-                        ConfigBattle.DAMAGE_TRACE_OP_ONLY.get())
-                .setDefaultValue(false)
-                .setTooltip(Component.translatable("config.battlecorrection.damageTraceOpOnly.tooltip"))
-                .setSaveConsumer(ConfigBattle.DAMAGE_TRACE_OP_ONLY::set)
-                .build());
+        for (BiConsumer<ConfigCategory, ConfigEntryBuilder> extra : EXTRA_DEBUG_ENTRIES) {
+            extra.accept(debugCategory, entryBuilder);
+        }
 
-        debugCategory.addEntry(entryBuilder.startIntField(
-                        Component.translatable("config.battlecorrection.damageTraceMaxMinutes"),
-                        ConfigBattle.DAMAGE_TRACE_MAX_MINUTES.get())
-                .setDefaultValue(10)
-                .setMin(1)
-                .setMax(120)
-                .setTooltip(Component.translatable("config.battlecorrection.damageTraceMaxMinutes.tooltip"))
-                .setSaveConsumer(ConfigBattle.DAMAGE_TRACE_MAX_MINUTES::set)
-                .build());
-
-        debugCategory.addEntry(entryBuilder.startIntField(
-                        Component.translatable("config.battlecorrection.damageTraceMergeTicks"),
-                        ConfigBattle.DAMAGE_TRACE_MERGE_TICKS.get())
-                .setDefaultValue(1)
-                .setMin(0)
-                .setMax(20)
-                .setTooltip(Component.translatable("config.battlecorrection.damageTraceMergeTicks.tooltip"))
-                .setSaveConsumer(ConfigBattle.DAMAGE_TRACE_MERGE_TICKS::set)
-                .build());
-
-        debugCategory.addEntry(entryBuilder.startIntField(
-                        Component.translatable("config.battlecorrection.damageTraceMaxDepth"),
-                        ConfigBattle.DAMAGE_TRACE_MAX_DEPTH.get())
-                .setDefaultValue(8)
-                .setMin(1)
-                .setMax(32)
-                .setTooltip(Component.translatable("config.battlecorrection.damageTraceMaxDepth.tooltip"))
-                .setSaveConsumer(ConfigBattle.DAMAGE_TRACE_MAX_DEPTH::set)
-                .build());
-
-        ConfigCategory traceCategory = builder.getOrCreateCategory(
-                Component.translatable("config.battlecorrection.category.damageTrace"));
-
-        traceCategory.addEntry(entryBuilder.startBooleanToggle(
-                        Component.translatable("config.battlecorrection.damageTracePanel"),
-                        ConfigTraceHud.ENABLED.get())
-                .setDefaultValue(true)
-                .setTooltip(Component.translatable("config.battlecorrection.damageTracePanel.tooltip"))
-                .setSaveConsumer(ConfigTraceHud.ENABLED::set)
-                .build());
-
-        traceCategory.addEntry(entryBuilder.startBooleanToggle(
-                        Component.translatable("config.battlecorrection.damageTraceCurrentOnly"),
-                        ConfigTraceHud.CURRENT_ATTACK_ONLY.get())
-                .setDefaultValue(true)
-                .setTooltip(Component.translatable("config.battlecorrection.damageTraceCurrentOnly.tooltip"))
-                .setSaveConsumer(ConfigTraceHud.CURRENT_ATTACK_ONLY::set)
-                .build());
-
-        traceCategory.addEntry(entryBuilder.startEnumSelector(
-                        Component.translatable("config.battlecorrection.damageTracePanelAnchor"),
-                        ConfigTraceHud.Anchor.class, ConfigTraceHud.ANCHOR.get())
-                .setDefaultValue(ConfigTraceHud.Anchor.MIDDLE_RIGHT)
-                .setEnumNameProvider(a -> Component.translatable("config.battlecorrection.damageTracePanelAnchor."
-                        + a.name().toLowerCase(java.util.Locale.ROOT)))
-                .setTooltip(Component.translatable("config.battlecorrection.damageTracePanelAnchor.tooltip"))
-                .setSaveConsumer(ConfigTraceHud.ANCHOR::set)
-                .build());
-
-        traceCategory.addEntry(entryBuilder.startIntSlider(
-                        Component.translatable("config.battlecorrection.damageTracePanelLines"),
-                        ConfigTraceHud.LINES.get(), 1, 10)
-                .setDefaultValue(5)
-                .setTooltip(Component.translatable("config.battlecorrection.damageTracePanelLines.tooltip"))
-                .setSaveConsumer(ConfigTraceHud.LINES::set)
-                .build());
-
-        traceCategory.addEntry(entryBuilder.startIntField(
-                        Component.translatable("config.battlecorrection.damageTracePanelOffsetX"),
-                        ConfigTraceHud.OFFSET_X.get())
-                .setDefaultValue(4)
-                .setMin(0)
-                .setMax(1000)
-                .setTooltip(Component.translatable("config.battlecorrection.damageTracePanelOffsetX.tooltip"))
-                .setSaveConsumer(ConfigTraceHud.OFFSET_X::set)
-                .build());
-
-        traceCategory.addEntry(entryBuilder.startIntField(
-                        Component.translatable("config.battlecorrection.damageTracePanelOffsetY"),
-                        ConfigTraceHud.OFFSET_Y.get())
-                .setDefaultValue(0)
-                .setMin(-1000)
-                .setMax(1000)
-                .setTooltip(Component.translatable("config.battlecorrection.damageTracePanelOffsetY.tooltip"))
-                .setSaveConsumer(ConfigTraceHud.OFFSET_Y::set)
-                .build());
+        for (BiConsumer<ConfigBuilder, ConfigEntryBuilder> extra : EXTRA_PAGES) {
+            extra.accept(builder, entryBuilder);
+        }
 
         return builder.build();
     }

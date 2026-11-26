@@ -1,9 +1,6 @@
 package pers.roinflam.battlecorrection.config;
 
 import net.minecraftforge.common.ForgeConfigSpec;
-import net.minecraftforge.fml.event.config.ModConfigEvent;
-
-import javax.annotation.Nonnull;
 
 /**
  * 属性配置类
@@ -386,13 +383,9 @@ public class ConfigAttribute {
      * <p>
      * 默认值改了以后，已经生成过配置文件的玩家和服主不会自动拿到新值（文件里存的还是旧的 256），
      * 又不能让他们为这个自己去翻配置。256 是旧的默认值，当作没动过处理；换过后文件里是 1024，下次加载不会再触发。
-     *
-     * @param event 配置加载事件
+     * 平台入口在这份配置加载完时调用。
      */
-    public static void onConfigLoading(@Nonnull ModConfigEvent.Loading event) {
-        if (event.getConfig().getSpec() != SPEC) {
-            return;
-        }
+    public static void onLoaded() {
         if (ITEM_EDITOR_MAX_NBT_KB.get() == LEGACY_NBT_KB_DEFAULT) {
             ITEM_EDITOR_MAX_NBT_KB.set(NBT_KB_DEFAULT);
             ITEM_EDITOR_MAX_NBT_KB.save();

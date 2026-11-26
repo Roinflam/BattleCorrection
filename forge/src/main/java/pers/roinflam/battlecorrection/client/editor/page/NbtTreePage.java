@@ -22,7 +22,7 @@ import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 import org.lwjgl.glfw.GLFW;
 import pers.roinflam.battlecorrection.client.editor.EditorSession;
 import pers.roinflam.battlecorrection.client.editor.EditorTheme;
@@ -1004,7 +1004,7 @@ public class NbtTreePage extends EditorPageBase {
     @Nullable
     private static Item lookupItem(@Nonnull String text) {
         ResourceLocation id = parseItemId(text);
-        return id == null || !ForgeRegistries.ITEMS.containsKey(id) ? null : ForgeRegistries.ITEMS.getValue(id);
+        return id == null || !BuiltInRegistries.ITEM.containsKey(id) ? null : BuiltInRegistries.ITEM.get(id);
     }
 
     @Nullable
@@ -1146,11 +1146,11 @@ public class NbtTreePage extends EditorPageBase {
             setStatus("id_invalid", EditorTheme.DANGER, typed);
             return;
         }
-        if (!ForgeRegistries.ITEMS.containsKey(id)) {
+        if (!BuiltInRegistries.ITEM.containsKey(id)) {
             setStatus("id_unknown", EditorTheme.DANGER, id.toString());
             return;
         }
-        Item item = ForgeRegistries.ITEMS.getValue(id);
+        Item item = BuiltInRegistries.ITEM.get(id);
         if (item == null || item == Items.AIR) {
             setStatus("id_air", EditorTheme.DANGER);
             return;

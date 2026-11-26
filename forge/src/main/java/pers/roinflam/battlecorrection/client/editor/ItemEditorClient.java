@@ -22,14 +22,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import pers.roinflam.battlecorrection.client.event.ContainerKeyPressedEvent;
-import net.minecraftforge.client.settings.KeyConflictContext;
 import pers.roinflam.battlecorrection.client.event.ClientTickEvent;
 import pers.roinflam.battlecorrection.bus.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 import pers.roinflam.battlecorrection.bus.EventBusSubscriber;
+import pers.roinflam.battlecorrection.client.platform.ClientPlatform;
+import pers.roinflam.battlecorrection.client.platform.ClientServices;
+import pers.roinflam.battlecorrection.mixin.client.AbstractContainerScreenAccessor;
 import org.lwjgl.glfw.GLFW;
 import pers.roinflam.battlecorrection.editor.EditorPage;
 import pers.roinflam.battlecorrection.editor.ItemEditTarget;
@@ -38,7 +37,6 @@ import pers.roinflam.battlecorrection.editor.NbtEditTarget;
 import pers.roinflam.battlecorrection.network.ModNetwork;
 import pers.roinflam.battlecorrection.network.packet.RequestNbtEditC2SPacket;
 import pers.roinflam.battlecorrection.utils.LogUtil;
-import pers.roinflam.battlecorrection.utils.Reference;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -55,8 +53,8 @@ import javax.annotation.Nullable;
  * </ul>
  * 打开前先在客户端本地检查功能开关和 OP + 创造，不满足直接提示。服务端保存时还会再查一遍。
  * <p>
- * 这个类只在客户端加载：两个内部类都标了 value = Dist.CLIENT，Forge 在专用服务端上不会去碰它们。
- * 公共代码只能通过 DistExecutor 间接调 {@link #openFromServer}。
+ * 这个类只在客户端加载：按键由客户端初始化登记，监听类登记在 Subscribers 的客户端那一组，
+ * 服务端发来的打开请求经客户端包处理调 {@link #openFromServer}。
  */
 public final class ItemEditorClient {
 
@@ -69,7 +67,7 @@ public final class ItemEditorClient {
      * 打开编辑器（默认 I）
      */
     public static final KeyMapping KEY_OPEN = new KeyMapping("key.battlecorrection.item_editor",
-            KeyConflictContext.UNIVERSAL, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_I, KEY_CATEGORY);
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_I, KEY_CATEGORY);
 
     /**
      * 直接打开 SNBT 文本页（默认 O）
@@ -78,38 +76,26 @@ public final class ItemEditorClient {
      * 沿用旧键名的话玩家机器上存着的旧绑定（O = 树）会盖掉这里的新默认值，两个键还会撞在一起。
      */
     public static final KeyMapping KEY_OPEN_SNBT = new KeyMapping("key.battlecorrection.item_editor_snbt",
-            KeyConflictContext.UNIVERSAL, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_O, KEY_CATEGORY);
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_O, KEY_CATEGORY);
 
     /**
      * 打开 NBT 树（默认 P）
      */
     public static final KeyMapping KEY_OPEN_NBT = new KeyMapping("key.battlecorrection.item_editor_nbt",
-            KeyConflictContext.UNIVERSAL, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_P, KEY_CATEGORY);
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_P, KEY_CATEGORY);
 
     private ItemEditorClient() {
     }
 
     /**
-     * MOD 总线：注册按键
+     * 登记三个快捷键（客户端初始化时调一次）
      */
-    @Mod.EventBusSubscriber(modid = Reference.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
-    public static final class ModBusEvents {
-
-        private ModBusEvents() {
-        }
-
-        /**
-         * 注册三个快捷键
-         *
-         * @param evt 事件
-         */
-        @net.minecraftforge.eventbus.api.SubscribeEvent
-        public static void onRegisterKeyMappings(@Nonnull RegisterKeyMappingsEvent evt) {
-            evt.register(KEY_OPEN);
-            evt.register(KEY_OPEN_SNBT);
-            evt.register(KEY_OPEN_NBT);
-            LogUtil.info("物品编辑器快捷键已注册（默认 I / O / P）");
-        }
+    public static void registerKeys() {
+        ClientPlatform keys = ClientServices.get();
+        keys.registerKeyMapping(KEY_OPEN);
+        keys.registerKeyMapping(KEY_OPEN_SNBT);
+        keys.registerKeyMapping(KEY_OPEN_NBT);
+        LogUtil.info("物品编辑器快捷键已注册（默认 I / O / P）");
     }
 
     /**
@@ -331,7 +317,7 @@ public final class ItemEditorClient {
     @Nullable
     private static ItemEditTarget resolveHoveredTarget(@Nonnull LocalPlayer player,
                                                        @Nonnull AbstractContainerScreen<?> containerScreen) {
-        Slot slot = containerScreen.getSlotUnderMouse();
+        Slot slot = ((AbstractContainerScreenAccessor) containerScreen).battlecorrection$getHoveredSlot();
         if (slot == null || !slot.hasItem()) {
             return ItemEditTarget.mainHand();
         }

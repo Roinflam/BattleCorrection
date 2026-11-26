@@ -14,7 +14,7 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import pers.roinflam.battlecorrection.config.ConfigBattle;
+import pers.roinflam.battlecorrection.trace.TraceConfig;
 import pers.roinflam.battlecorrection.network.ModNetwork;
 import pers.roinflam.battlecorrection.network.packet.DamageTraceStateS2CPacket;
 import pers.roinflam.battlecorrection.trace.DamageTracer;
@@ -49,7 +49,7 @@ public final class DamageTraceCommand {
     public static void register(@Nonnull CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("battlecorrection")
                 .then(Commands.literal("damage")
-                        .requires(s -> !ConfigBattle.DAMAGE_TRACE_OP_ONLY.get() || s.hasPermission(OP_LEVEL))
+                        .requires(s -> !TraceConfig.OP_ONLY.get() || s.hasPermission(OP_LEVEL))
                         .executes(c -> toggle(c.getSource()))
                         .then(Commands.literal("on")
                                 .executes(c -> on(c.getSource(), maxMinutes()))
@@ -68,7 +68,7 @@ public final class DamageTraceCommand {
     }
 
     private static int maxMinutes() {
-        return ConfigBattle.DAMAGE_TRACE_MAX_MINUTES.get();
+        return TraceConfig.MAX_MINUTES.get();
     }
 
     private static int toggle(@Nonnull CommandSourceStack source) throws CommandSyntaxException {

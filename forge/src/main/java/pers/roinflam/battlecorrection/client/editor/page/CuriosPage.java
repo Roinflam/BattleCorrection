@@ -9,7 +9,7 @@ import pers.roinflam.battlecorrection.client.editor.EditorTheme;
 import pers.roinflam.battlecorrection.client.editor.ItemEditorScreen;
 import pers.roinflam.battlecorrection.client.editor.widget.ScrollList;
 import pers.roinflam.battlecorrection.compat.CurioMark;
-import pers.roinflam.battlecorrection.compat.CuriosIntegration;
+import pers.roinflam.battlecorrection.compat.slots.SlotBackends;
 import pers.roinflam.battlecorrection.editor.EditorPage;
 
 import javax.annotation.Nonnull;
@@ -97,7 +97,7 @@ public class CuriosPage extends EditorPageBase {
         rows.clear();
         slotIds.clear();
         list = null;
-        if (!CuriosIntegration.isCuriosLoaded()) {
+        if (!SlotBackends.present()) {
             return;
         }
         slotIds.addAll(CurioSlotsClient.slotIds());
@@ -122,7 +122,7 @@ public class CuriosPage extends EditorPageBase {
 
     @Override
     public void render(@Nonnull GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        if (!CuriosIntegration.isCuriosLoaded()) {
+        if (!SlotBackends.present()) {
             paragraph(g, Component.translatable("gui.battlecorrection.editor.curios.not_loaded"), x, y, width,
                     EditorTheme.TEXT_MUTED);
             return;

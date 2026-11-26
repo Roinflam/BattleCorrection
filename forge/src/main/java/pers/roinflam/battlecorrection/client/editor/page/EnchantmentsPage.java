@@ -15,8 +15,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
+import pers.roinflam.battlecorrection.platform.Services;
 import pers.roinflam.battlecorrection.client.editor.EditorSession;
 import pers.roinflam.battlecorrection.client.editor.EditorTheme;
 import pers.roinflam.battlecorrection.client.editor.ItemEditorScreen;
@@ -343,9 +343,7 @@ public class EnchantmentsPage extends EditorPageBase {
         if ("minecraft".equals(namespace)) {
             return "Minecraft";
         }
-        return ModList.get().getModContainerById(namespace)
-                .map(container -> container.getModInfo().getDisplayName())
-                .orElse(namespace);
+        return Services.platform().modDisplayName(namespace).orElse(namespace);
     }
 
     /**
@@ -354,8 +352,8 @@ public class EnchantmentsPage extends EditorPageBase {
     private void buildChoices() {
         allChoices.clear();
         ItemStack working = session.working();
-        for (Enchantment enchantment : ForgeRegistries.ENCHANTMENTS.getValues()) {
-            ResourceLocation id = ForgeRegistries.ENCHANTMENTS.getKey(enchantment);
+        for (Enchantment enchantment : BuiltInRegistries.ENCHANTMENT) {
+            ResourceLocation id = BuiltInRegistries.ENCHANTMENT.getKey(enchantment);
             if (id == null) {
                 continue;
             }
@@ -556,7 +554,7 @@ public class EnchantmentsPage extends EditorPageBase {
         for (int i = 0; i < list.size(); i++) {
             CompoundTag raw = list.getCompound(i);
             ResourceLocation id = EnchantmentHelper.getEnchantmentId(raw);
-            Enchantment enchantment = id == null ? null : ForgeRegistries.ENCHANTMENTS.getValue(id);
+            Enchantment enchantment = id == null ? null : BuiltInRegistries.ENCHANTMENT.get(id);
             if (enchantment == null) {
                 keptRaw.add(raw.copy());
                 continue;

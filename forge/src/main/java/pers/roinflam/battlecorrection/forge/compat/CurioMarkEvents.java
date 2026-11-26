@@ -1,13 +1,9 @@
-package pers.roinflam.battlecorrection.compat;
+package pers.roinflam.battlecorrection.forge.compat;
 
 import net.minecraft.core.NonNullList;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
-import com.google.common.collect.Multimap;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.ai.attributes.Attribute;
-import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -19,10 +15,10 @@ import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.registries.ForgeRegistries;
+import pers.roinflam.battlecorrection.compat.CurioMark;
+import pers.roinflam.battlecorrection.compat.slots.SlotAttributes;
 import pers.roinflam.battlecorrection.config.ConfigAttribute;
 import pers.roinflam.battlecorrection.utils.LogUtil;
-import pers.roinflam.battlecorrection.utils.Reference;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
 import top.theillusivec4.curios.api.event.CurioAttributeModifierEvent;
@@ -35,7 +31,6 @@ import top.theillusivec4.curios.api.type.inventory.IDynamicStackHandler;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import java.util.Map;
-import java.util.UUID;
 
 /**
  * 饰品栏标记的 Curios 事件处理
@@ -95,140 +90,25 @@ public final class CurioMarkEvents {
     }
 
     /**
-     * 追加属性：本模组的附加属性 + 标记物品自身的属性
+     * 追加属性：本模组的附加属性 + 标记物品自身的属性（算法见 {@link SlotAttributes}）
      * <p>
      * 用 addModifier 往 Curios 算好的属性表后面加，不动原有条目，所以饰品自己的 Curios 属性（含其他模组
      * 按配置或联动算出来的动态属性）都不受影响。
-     * <p>
-     * 这里不看总开关：属性始终跟着 NBT 走。Curios 摘下饰品时会重新算一遍属性表去移除，
-     * 如果戴上和摘下之间开关被切了，算出来的两份对不上，就会留下摘不掉的残留属性。
-     * 同理，物品自身属性只看"有没有标记"，不看开关。
      *
      * @param evt Curios 属性计算事件
      */
     @SubscribeEvent
     public static void onCurioAttributeModifiers(@Nonnull CurioAttributeModifierEvent evt) {
         SlotContext slotContext = evt.getSlotContext();
-        // 装饰栏只管外观，不给属性
-        if (slotContext.cosmetic()) {
-            return;
-        }
-
         ItemStack stack = evt.getItemStack();
-        boolean hasCustom = CurioMark.hasModifiers(stack);
-        // 标记物品自身属性一律追加；普通饰品按配置
-        ConfigAttribute.CurioNbtAttributes mode = CurioMark.isMarked(stack)
-                ? ConfigAttribute.CurioNbtAttributes.ALL
-                : ConfigAttribute.CURIO_NBT_ATTRIBUTES.get();
-        if (!hasCustom && mode == ConfigAttribute.CurioNbtAttributes.OFF) {
-            return;
-        }
-
         String slotId = slotContext.identifier();
-        UUID slotUuid = evt.getUuid();
-        int applied = 0;
-
-        // a) 命令写上去的附加属性
-        if (hasCustom) {
-            applied += appendCustomModifiers(evt, stack, slotId, slotUuid);
-        }
-        // b) 物品自身的属性
-        if (mode != ConfigAttribute.CurioNbtAttributes.OFF) {
-            applied += appendItemModifiers(evt, stack, slotUuid,
-                    mode == ConfigAttribute.CurioNbtAttributes.MOD_ONLY);
-        }
+        int applied = SlotAttributes.collect(stack, slotId, slotContext.cosmetic(), evt.getUuid(),
+                evt.getOriginalModifiers(), evt::addModifier);
 
         if (applied > 0 && LogUtil.isDetailed()) {
             LogUtil.debug(String.format("追加饰品属性 - 物品: %s, 饰品栏: %s#%d, 条数: %d",
                     stack.getHoverName().getString(), slotId, slotContext.index(), applied));
         }
-    }
-
-    /**
-     * 追加本模组 NBT 里的附加属性
-     *
-     * @param evt      Curios 属性计算事件
-     * @param stack    物品
-     * @param slotId   当前饰品栏ID
-     * @param slotUuid 当前格子的 UUID
-     * @return 追加的条数
-     */
-    private static int appendCustomModifiers(@Nonnull CurioAttributeModifierEvent evt, @Nonnull ItemStack stack,
-                                             @Nonnull String slotId, @Nonnull UUID slotUuid) {
-        int applied = 0;
-        for (CurioMark.ModifierEntry entry : CurioMark.getModifiers(stack)) {
-            if (!entry.appliesTo(slotId)) {
-                continue;
-            }
-            evt.addModifier(entry.attribute(), forSlot(slotUuid, entry.modifier()));
-            applied++;
-        }
-        return applied;
-    }
-
-    /**
-     * 追加物品自身的属性（原版格式）
-     * <p>
-     * 收集逻辑见 {@link CurioMark#collectItemModifiers(ItemStack)}，这里负责两件事：
-     * 按范围过滤，再换成"属于这个格子"的 UUID 追加。
-     * <p>
-     * 去重：如果 Curios 自己算出来的属性表（{@link CurioAttributeModifierEvent#getOriginalModifiers()}）里
-     * 已经有同属性、同运算方式、同数值的一条，就跳过。有些饰品模组会把同一份属性既写进
-     * ICurio 又写进原版路径，不去重就翻倍；只和 Curios 原表比，不和本模组命令追加的那批比，
-     * 命令追加的属性本来就是要叠上去的。
-     *
-     * @param evt      Curios 属性计算事件
-     * @param stack    物品
-     * @param slotUuid 当前格子的 UUID
-     * @param modOnly  true = 只追加本模组的属性（battlecorrection:*）
-     * @return 追加的条数
-     */
-    private static int appendItemModifiers(@Nonnull CurioAttributeModifierEvent evt, @Nonnull ItemStack stack,
-                                           @Nonnull UUID slotUuid, boolean modOnly) {
-        int applied = 0;
-        Multimap<Attribute, AttributeModifier> original = evt.getOriginalModifiers();
-        for (CurioMark.ItemModifier item : CurioMark.collectItemModifiers(stack)) {
-            Attribute attribute = item.attribute();
-            if (modOnly && !isModAttribute(attribute)) {
-                continue;
-            }
-            if (isDuplicate(original, attribute, item.modifier())) {
-                continue;
-            }
-            evt.addModifier(attribute, forSlot(slotUuid, item.modifier()));
-            applied++;
-        }
-        return applied;
-    }
-
-    /**
-     * 是否是本模组注册的属性
-     *
-     * @param attribute 属性
-     * @return true = 注册名以 battlecorrection: 开头
-     */
-    private static boolean isModAttribute(@Nonnull Attribute attribute) {
-        @Nullable ResourceLocation key = ForgeRegistries.ATTRIBUTES.getKey(attribute);
-        return key != null && Reference.MOD_ID.equals(key.getNamespace());
-    }
-
-    /**
-     * 属性表里是否已有同属性、同运算、同数值的一条
-     *
-     * @param modifiers 属性表
-     * @param attribute 属性
-     * @param modifier  修饰符
-     * @return true = 已有
-     */
-    private static boolean isDuplicate(@Nonnull Multimap<Attribute, AttributeModifier> modifiers,
-                                       @Nonnull Attribute attribute, @Nonnull AttributeModifier modifier) {
-        for (AttributeModifier existing : modifiers.get(attribute)) {
-            if (existing.getOperation() == modifier.getOperation()
-                    && Double.compare(existing.getAmount(), modifier.getAmount()) == 0) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /**
@@ -254,41 +134,6 @@ public final class CurioMarkEvents {
             return;
         }
         evt.clearModifiers();
-    }
-
-    /**
-     * 把修饰符改成"属于这个格子"的版本
-     * <p>
-     * 把格子的 UUID 混进修饰符 UUID：同一格子每次算出来都一样（摘下时才能精确移除），
-     * 不同格子互不相同（两件一样的饰品戴在两个格子里会分别生效，不会互相覆盖）。
-     * 对物品自身属性尤其重要：所有胸甲共用同一个护甲修饰符 UUID，不混的话，饰品栏里的胸甲会顶掉
-     * 身上真正穿着的胸甲的护甲，摘下饰品时还会把它一起删掉。
-     *
-     * @param slotUuid 当前格子的 UUID
-     * @param original 原修饰符
-     * @return 新修饰符（数值、运算方式、名字不变）
-     */
-    @Nonnull
-    private static AttributeModifier forSlot(@Nonnull UUID slotUuid, @Nonnull AttributeModifier original) {
-        return new AttributeModifier(
-                mixUuid(slotUuid, original.getId()),
-                original.getName(),
-                original.getAmount(),
-                original.getOperation()
-        );
-    }
-
-    /**
-     * 把两个 UUID 按位异或，得到稳定且互不冲突的新 UUID
-     *
-     * @param slotUuid     饰品栏格子的 UUID
-     * @param modifierUuid 修饰符原本的 UUID
-     * @return 混合后的 UUID
-     */
-    @Nonnull
-    private static UUID mixUuid(@Nonnull UUID slotUuid, @Nonnull UUID modifierUuid) {
-        return new UUID(slotUuid.getMostSignificantBits() ^ modifierUuid.getMostSignificantBits(),
-                slotUuid.getLeastSignificantBits() ^ modifierUuid.getLeastSignificantBits());
     }
 
     /**

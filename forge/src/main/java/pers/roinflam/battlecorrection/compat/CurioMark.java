@@ -13,8 +13,10 @@ import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.item.Equipable;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
+import pers.roinflam.battlecorrection.compat.slots.SlotBackends;
 import pers.roinflam.battlecorrection.config.ConfigAttribute;
+import pers.roinflam.battlecorrection.platform.Services;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -41,12 +43,12 @@ import java.util.UUID;
  * <p>
  * 为什么不直接用 Curios 原生的 CurioAttributeModifiers：Curios 1.20.1 一旦发现物品上有那个 NBT，
  * 就会跳过物品自己的 getAttributeModifiers()，饰品原本的护甲、幸运等属性会被整个替换掉。
- * 用自己的 NBT + CurioAttributeModifierEvent 追加（见 {@link CurioMarkEvents}），
+ * 用自己的 NBT + CurioAttributeModifierEvent 追加（见 {@code CurioMarkEvents}），
  * 原饰品的动态属性、配置属性和特殊逻辑全部保留。
  * <p>
  * 标记过的物品"只当饰品用"（{@link #isCurioOnly(ItemStack)}）：
  * 它自身的属性（防具的护甲、武器的攻击力、AttributeModifiers NBT、其他模组加上去的属性）
- * 只在放进饰品栏时生效，拿在手上、穿在身上一律不给（{@link CurioMarkEvents} 在 Forge 的
+ * 只在放进饰品栏时生效，拿在手上、穿在身上一律不给（{@code CurioMarkEvents} 在 Forge 的
  * ItemAttributeModifierEvent 里清空）；原本是防具的，标记后不能再穿到盔甲栏（见 {@code LivingEntityMixin}）。
  * <p>
  * 这个类不引用任何 Curios 的类，没装 Curios 时加载也不会出错，服务端和客户端都能用。
@@ -270,7 +272,7 @@ public final class CurioMark {
      * @return true = 原本会穿到盔甲栏
      */
     public static boolean isArmorType(@Nonnull ItemStack stack) {
-        EquipmentSlot forgeSlot = stack.getEquipmentSlot();
+        EquipmentSlot forgeSlot = Services.platform().equipmentSlotOf(stack);
         if (forgeSlot != null) {
             return forgeSlot.getType() == EquipmentSlot.Type.ARMOR;
         }
@@ -291,7 +293,7 @@ public final class CurioMark {
      * @return true = 只当饰品用
      */
     public static boolean isCurioOnly(@Nonnull ItemStack stack) {
-        return CuriosIntegration.isCuriosLoaded()
+        return SlotBackends.present()
                 && isMarked(stack)
                 && ConfigAttribute.CURIO_MARK_ENABLED.get();
     }
@@ -333,7 +335,7 @@ public final class CurioMark {
         COLLECTING_ITEM_MODIFIERS.set(Boolean.TRUE);
         try {
             for (EquipmentSlot slot : EQUIPMENT_SLOTS) {
-                Multimap<Attribute, AttributeModifier> modifiers = stack.getAttributeModifiers(slot);
+                Multimap<Attribute, AttributeModifier> modifiers = Services.platform().attributeModifiersOf(stack, slot);
                 if (modifiers.isEmpty()) {
                     continue;
                 }
@@ -408,7 +410,7 @@ public final class CurioMark {
             if (attributeId == null) {
                 continue;
             }
-            Attribute attribute = ForgeRegistries.ATTRIBUTES.getValue(attributeId);
+            Attribute attribute = BuiltInRegistries.ATTRIBUTE.get(attributeId);
             if (attribute == null) {
                 continue;
             }
@@ -440,7 +442,7 @@ public final class CurioMark {
     public static void addModifier(@Nonnull ItemStack stack, @Nonnull Attribute attribute, double amount,
                                    @Nonnull AttributeModifier.Operation operation, @Nonnull String slotId,
                                    @Nonnull UUID uuid) {
-        ResourceLocation attributeId = ForgeRegistries.ATTRIBUTES.getKey(attribute);
+        ResourceLocation attributeId = BuiltInRegistries.ATTRIBUTE.getKey(attribute);
         if (attributeId == null) {
             return;
         }
@@ -473,7 +475,7 @@ public final class CurioMark {
         if (tag == null || !tag.contains(TAG_MODIFIERS, Tag.TAG_LIST)) {
             return 0;
         }
-        ResourceLocation attributeId = ForgeRegistries.ATTRIBUTES.getKey(attribute);
+        ResourceLocation attributeId = BuiltInRegistries.ATTRIBUTE.getKey(attribute);
         if (attributeId == null) {
             return 0;
         }
@@ -554,8 +556,7 @@ public final class CurioMark {
         if (ANY.equals(slotId)) {
             return Component.translatable("command.battlecorrection.curio.any");
         }
-        // Curios 和添加饰品栏的模组都会提供 curios.identifier.<id> 的翻译
-        return Component.translatable("curios.identifier." + slotId);
+        return Component.translatable(SlotBackends.get().slotNameKey(slotId));
     }
 
     /**

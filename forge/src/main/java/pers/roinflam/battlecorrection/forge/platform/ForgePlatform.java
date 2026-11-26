@@ -9,14 +9,17 @@ import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
+import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.fml.loading.FMLLoader;
 import net.minecraftforge.fml.loading.FMLPaths;
 import pers.roinflam.battlecorrection.platform.Platform;
+import pers.roinflam.battlecorrection.trace.TraceConfig;
 
 import javax.annotation.Nullable;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.function.UnaryOperator;
 
 public final class ForgePlatform implements Platform {
@@ -47,6 +50,11 @@ public final class ForgePlatform implements Platform {
     }
 
     @Override
+    public Optional<String> modDisplayName(String modId) {
+        return ModList.get().getModContainerById(modId).map(container -> container.getModInfo().getDisplayName());
+    }
+
+    @Override
     public CompoundTag persistentData(Entity entity) {
         return entity.getPersistentData();
     }
@@ -65,5 +73,10 @@ public final class ForgePlatform implements Platform {
     @Override
     public Multimap<Attribute, AttributeModifier> attributeModifiersOf(ItemStack stack, EquipmentSlot slot) {
         return stack.getAttributeModifiers(slot);
+    }
+
+    @Override
+    public void extraBattleConfig(Object builder) {
+        TraceConfig.define((ForgeConfigSpec.Builder) builder);
     }
 }

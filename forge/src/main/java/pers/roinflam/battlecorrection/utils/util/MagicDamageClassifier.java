@@ -9,12 +9,8 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.event.config.ModConfigEvent;
 import pers.roinflam.battlecorrection.config.ConfigBattle;
 import pers.roinflam.battlecorrection.utils.LogUtil;
-import pers.roinflam.battlecorrection.utils.Reference;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -61,10 +57,9 @@ import java.util.Set;
  * 没有任何办法区分，那两下会按近战结算。</p>
  *
  * <p><b>性能</b>：配置里的列表会被解析成 {@link Set} 缓存在 {@link Snapshot} 里，
- * 每次伤害事件只做几次 HashSet 查询；配置加载/重载（{@link ModConfigEvent}）或配置界面保存时
+ * 每次伤害事件只做几次 HashSet 查询；配置加载/重载（平台入口转过来）或配置界面保存时
  * 调用 {@link #invalidateCache()} 重建。</p>
  */
-@Mod.EventBusSubscriber(modid = Reference.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class MagicDamageClassifier {
 
     /**
@@ -204,18 +199,6 @@ public final class MagicDamageClassifier {
     }
 
     // 配置缓存
-
-    /**
-     * 配置加载/重载事件：让解析缓存失效，下一次判定按新配置重建
-     *
-     * <p>{@link ModConfigEvent} 只会为本模组的配置触发，这里不区分是哪一份，重建代价很小。</p>
-     *
-     * @param event 配置事件
-     */
-    @SubscribeEvent
-    public static void onConfigReload(final ModConfigEvent event) {
-        invalidateCache();
-    }
 
     /**
      * 使缓存失效；配置重载或配置界面保存后调用

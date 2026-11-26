@@ -11,8 +11,8 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraftforge.network.NetworkEvent;
-import net.minecraftforge.registries.ForgeRegistries;
+import pers.roinflam.battlecorrection.network.PacketContext;
+import net.minecraft.core.registries.BuiltInRegistries;
 import pers.roinflam.battlecorrection.editor.ItemEditTarget;
 import pers.roinflam.battlecorrection.editor.ItemEditorAccess;
 import pers.roinflam.battlecorrection.utils.LogUtil;
@@ -20,7 +20,6 @@ import pers.roinflam.battlecorrection.utils.util.ItemUtil;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
-import java.util.function.Supplier;
 
 /**
  * 客户端 → 服务端：保存编辑器里的修改
@@ -106,8 +105,8 @@ public class ApplyItemEditC2SPacket {
      *
      * @param ctx 网络上下文
      */
-    public void handle(@Nonnull Supplier<NetworkEvent.Context> ctx) {
-        ServerPlayer player = ctx.get().getSender();
+    public void handle(@Nonnull PacketContext ctx) {
+        ServerPlayer player = ctx.sender();
         if (player == null) {
             return;
         }
@@ -136,7 +135,7 @@ public class ApplyItemEditC2SPacket {
             return;
         }
 
-        ResourceLocation currentId = ForgeRegistries.ITEMS.getKey(current.getItem());
+        ResourceLocation currentId = BuiltInRegistries.ITEM.getKey(current.getItem());
         if (currentId == null || !currentId.equals(itemId)) {
             player.sendSystemMessage(failure("message.battlecorrection.editor.save_failed.changed"));
             return;
@@ -145,8 +144,8 @@ public class ApplyItemEditC2SPacket {
         boolean changeItem = !newItemId.equals(itemId);
         ItemStack edited;
         if (changeItem) {
-            Item item = ForgeRegistries.ITEMS.getValue(newItemId);
-            if (item == null || item == Items.AIR || !ForgeRegistries.ITEMS.containsKey(newItemId)) {
+            Item item = BuiltInRegistries.ITEM.get(newItemId);
+            if (item == null || item == Items.AIR || !BuiltInRegistries.ITEM.containsKey(newItemId)) {
                 player.sendSystemMessage(failure("message.battlecorrection.editor.save_failed.unknown_item", newItemId));
                 return;
             }

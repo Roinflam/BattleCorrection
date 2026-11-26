@@ -4,19 +4,17 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.NetworkEvent;
-import pers.roinflam.battlecorrection.compat.CurioSlotManager;
-import pers.roinflam.battlecorrection.compat.CuriosIntegration;
+import pers.roinflam.battlecorrection.network.PacketContext;
+import pers.roinflam.battlecorrection.compat.slots.SlotBackends;
 import pers.roinflam.battlecorrection.editor.ItemEditorAccess;
 
 import javax.annotation.Nonnull;
-import java.util.function.Supplier;
 
 /**
  * 客户端 → 服务端：把自己某种饰品栏的数量设成指定值（编辑器"玩家饰品栏"页，测试用）
  * <p>
  * 校验和物品编辑一样：功能开关 → OP 且创造 → 装了 Curios → ID 合法。只能改自己的，改不了别人。
- * 真正的操作在 {@link CurioSlotManager}，那个类引用了 Curios，所以先确认 Curios 存在再去碰它。
+ * 真正的操作在当前的饰品栏后端（{@link SlotBackends}），没装饰品栏库时直接拒绝。
  */
 public class SetCurioSlotsC2SPacket {
 
@@ -60,8 +58,8 @@ public class SetCurioSlotsC2SPacket {
      *
      * @param ctx 网络上下文
      */
-    public void handle(@Nonnull Supplier<NetworkEvent.Context> ctx) {
-        ServerPlayer player = ctx.get().getSender();
+    public void handle(@Nonnull PacketContext ctx) {
+        ServerPlayer player = ctx.sender();
         if (player == null) {
             return;
         }
@@ -73,16 +71,16 @@ public class SetCurioSlotsC2SPacket {
             player.sendSystemMessage(ItemEditorAccess.noPermissionMessage());
             return;
         }
-        if (!CuriosIntegration.isCuriosLoaded()) {
+        if (!SlotBackends.present()) {
             player.sendSystemMessage(Component.translatable("message.battlecorrection.slots.no_curios")
                     .withStyle(ChatFormatting.RED));
             return;
         }
-        if (!CurioSlotManager.isValidId(slotId)) {
+        if (!SlotBackends.get().isValidSlotId(slotId)) {
             player.sendSystemMessage(Component.translatable("message.battlecorrection.slots.bad_id", slotId)
                     .withStyle(ChatFormatting.RED));
             return;
         }
-        player.sendSystemMessage(CurioSlotManager.setSlotCount(player, slotId, amount));
+        player.sendSystemMessage(SlotBackends.get().setSlotCount(player, slotId, amount));
     }
 }

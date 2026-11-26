@@ -5,9 +5,11 @@
   "refmap": "battlecorrection.refmap.json",
   "mixins": [
     "LivingEntityMixin",
-    "CuriosContainerMixin"
+    "CuriosContainerMixin",
+    "access.LivingEntityInvoker"
   ],
   "client": [
+    "client.AbstractContainerScreenAccessor"
   ],
   "server": [
   ],

@@ -1,37 +1,45 @@
 package pers.roinflam.battlecorrection.command;
 
-import net.minecraftforge.event.RegisterCommandsEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.fml.common.Mod;
+import com.mojang.brigadier.CommandDispatcher;
+import net.minecraft.commands.CommandSourceStack;
+import pers.roinflam.battlecorrection.compat.slots.SlotBackends;
 import pers.roinflam.battlecorrection.utils.LogUtil;
-import pers.roinflam.battlecorrection.utils.Reference;
 
 import javax.annotation.Nonnull;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * 命令注册入口
  * <p>
- * 这个类本身不引用 Curios；只有检测到装了 Curios 才会去调用 {@link CurioMarkCommand}，
- * 没装 Curios 时 CurioMarkCommand 这个类根本不会被加载，也就不会因为找不到 Curios 的类而崩溃。
- * {@link ItemEditorCommand} 不依赖 Curios，始终注册。
+ * 没装饰品栏库时不注册 {@link CurioMarkCommand}（它的子命令全是给饰品栏用的）。
+ * {@link ItemEditorCommand} 不依赖饰品栏库，始终注册。
  */
-@Mod.EventBusSubscriber(modid = Reference.MOD_ID)
-public class ModCommands {
+public final class ModCommands {
 
     /**
-     * 服务器注册命令时触发（每次开服、/reload 都会触发）
-     *
-     * @param evt 命令注册事件
+     * 平台模块追加的子命令（1.20.1 Forge 是伤害追踪），入口构造期登记；注册在 edit 之后、curio 之前，子命令顺序不变
      */
-    @SubscribeEvent
-    public static void onRegisterCommands(@Nonnull RegisterCommandsEvent evt) {
-        ItemEditorCommand.register(evt.getDispatcher());
-        LogUtil.info("已注册 /battlecorrection edit 命令");
-        DamageTraceCommand.register(evt.getDispatcher());
+    public static final List<Consumer<CommandDispatcher<CommandSourceStack>>> EXTRA = new ArrayList<>();
 
-        if (ModList.get().isLoaded("curios")) {
-            CurioMarkCommand.register(evt.getDispatcher());
+    private ModCommands() {
+    }
+
+    /**
+     * 服务器注册命令时由平台入口调用（每次开服、/reload 都会调）
+     *
+     * @param dispatcher 命令分发器
+     */
+    public static void register(@Nonnull CommandDispatcher<CommandSourceStack> dispatcher) {
+        ItemEditorCommand.register(dispatcher);
+        LogUtil.info("已注册 /battlecorrection edit 命令");
+        for (Consumer<CommandDispatcher<CommandSourceStack>> extra : EXTRA) {
+            extra.accept(dispatcher);
+        }
+
+        if (SlotBackends.present()) {
+            CurioMarkCommand.register(dispatcher);
             LogUtil.info("已注册 /battlecorrection curio 命令");
         } else {
             LogUtil.info("未检测到 Curios，跳过 /battlecorrection curio 命令注册");

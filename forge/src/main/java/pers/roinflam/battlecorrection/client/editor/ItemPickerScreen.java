@@ -10,7 +10,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 import org.lwjgl.glfw.GLFW;
 import pers.roinflam.battlecorrection.client.editor.widget.FlatEditBox;
 
@@ -135,9 +135,9 @@ public class ItemPickerScreen extends Screen {
         if (cache != null && language.equals(cacheLanguage)) {
             return;
         }
-        List<Entry> entries = new ArrayList<>(ForgeRegistries.ITEMS.getKeys().size());
-        for (ResourceLocation id : ForgeRegistries.ITEMS.getKeys()) {
-            Item item = ForgeRegistries.ITEMS.getValue(id);
+        List<Entry> entries = new ArrayList<>(BuiltInRegistries.ITEM.keySet().size());
+        for (ResourceLocation id : BuiltInRegistries.ITEM.keySet()) {
+            Item item = BuiltInRegistries.ITEM.get(id);
             if (item == null || item == Items.AIR) {
                 continue;
             }

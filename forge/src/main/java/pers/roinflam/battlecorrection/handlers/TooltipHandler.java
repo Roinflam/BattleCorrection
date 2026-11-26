@@ -5,8 +5,6 @@ import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 import pers.roinflam.battlecorrection.event.ItemTooltipEvent;
 import pers.roinflam.battlecorrection.bus.SubscribeEvent;
 import pers.roinflam.battlecorrection.bus.EventBusSubscriber;
@@ -25,7 +23,6 @@ public class TooltipHandler {
      * 为继承自 ItemStaff 的物品自动添加工具提示
      * 剑类物品不添加tooltip，因为它们没有特殊效果
      */
-    @OnlyIn(Dist.CLIENT)
     @SubscribeEvent
     public static void onItemTooltip(@Nonnull ItemTooltipEvent evt) {
         ItemStack itemStack = evt.getItemStack();

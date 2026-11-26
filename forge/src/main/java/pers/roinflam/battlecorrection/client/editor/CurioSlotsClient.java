@@ -1,14 +1,11 @@
 package pers.roinflam.battlecorrection.client.editor;
 
 import net.minecraft.world.entity.player.Player;
-import top.theillusivec4.curios.api.CuriosApi;
-import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
-import top.theillusivec4.curios.api.type.inventory.ICurioStacksHandler;
+import pers.roinflam.battlecorrection.compat.slots.SlotBackends;
 
 import javax.annotation.Nonnull;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -17,8 +14,7 @@ import java.util.TreeSet;
 /**
  * 读客户端已知的饰品栏信息
  * <p>
- * 这个类引用了 Curios 的类，只能在 {@code CuriosIntegration.isCuriosLoaded()} 为 true 时调用；
- * 没装 Curios 时只要不调它，JVM 就不会去加载它，不会崩。所以它单独成一个类，别把方法挪进页面里。
+ * 数据都经 {@link SlotBackends} 从饰品栏库取，没装库时全是空的。
  * 饰品栏列表和玩家的饰品栏都是服务端同步到客户端的，和服务器一致。
  */
 public final class CurioSlotsClient {
@@ -33,7 +29,7 @@ public final class CurioSlotsClient {
      */
     @Nonnull
     public static List<String> slotIds() {
-        List<String> ids = new ArrayList<>(CuriosApi.getSlots(true).keySet());
+        List<String> ids = new ArrayList<>(SlotBackends.get().slotIds(true));
         Collections.sort(ids);
         return ids;
     }
@@ -45,7 +41,7 @@ public final class CurioSlotsClient {
      */
     @Nonnull
     public static Set<String> assignedSlotIds() {
-        return new TreeSet<>(CuriosApi.getPlayerSlots(true).keySet());
+        return new TreeSet<>(SlotBackends.get().playerSlotIds(true));
     }
 
     /**
@@ -57,7 +53,7 @@ public final class CurioSlotsClient {
      * @return true = 有
      */
     public static boolean hasInventory(@Nonnull Player player) {
-        return CuriosApi.getCuriosInventory(player).isPresent();
+        return SlotBackends.get().hasInventory(player);
     }
 
     /**
@@ -68,17 +64,6 @@ public final class CurioSlotsClient {
      */
     @Nonnull
     public static Map<String, Integer> slotCounts(@Nonnull Player player) {
-        Map<String, Integer> counts = new LinkedHashMap<>();
-        ICuriosItemHandler handler = CuriosApi.getCuriosInventory(player).resolve().orElse(null);
-        if (handler == null) {
-            return counts;
-        }
-        List<String> ids = new ArrayList<>(handler.getCurios().keySet());
-        Collections.sort(ids);
-        for (String id : ids) {
-            ICurioStacksHandler stacks = handler.getCurios().get(id);
-            counts.put(id, stacks == null ? 0 : stacks.getSlots());
-        }
-        return counts;
+        return SlotBackends.get().slotCounts(player);
     }
 }

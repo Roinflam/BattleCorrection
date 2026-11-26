@@ -12,7 +12,7 @@ import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
-import net.minecraftforge.fml.loading.FMLPaths;
+import pers.roinflam.battlecorrection.platform.Services;
 import org.lwjgl.glfw.GLFW;
 import pers.roinflam.battlecorrection.client.editor.widget.ChannelSlider;
 import pers.roinflam.battlecorrection.client.editor.widget.ColorSquare;
@@ -834,7 +834,7 @@ public class ColorPaletteScreen extends Screen {
     @Nullable
     private static Path recentFile() {
         try {
-            Path dir = FMLPaths.CONFIGDIR.get();
+            Path dir = Services.platform().configDir();
             return dir == null ? null : dir.resolve(RECENT_FILE);
         } catch (RuntimeException | LinkageError e) {
             return null;

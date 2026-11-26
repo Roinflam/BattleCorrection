@@ -8,14 +8,13 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraftforge.network.NetworkEvent;
+import pers.roinflam.battlecorrection.network.PacketContext;
 import pers.roinflam.battlecorrection.editor.ItemEditorAccess;
 import pers.roinflam.battlecorrection.editor.NbtEditAccess;
 import pers.roinflam.battlecorrection.editor.NbtEditTarget;
 import pers.roinflam.battlecorrection.utils.LogUtil;
 
 import javax.annotation.Nonnull;
-import java.util.function.Supplier;
 
 /**
  * 客户端 → 服务端：把编辑后的实体 / 方块实体 NBT 写回
@@ -44,8 +43,8 @@ public class ApplyNbtEditC2SPacket {
         return new ApplyNbtEditC2SPacket(target, tag == null ? new CompoundTag() : tag);
     }
 
-    public void handle(@Nonnull Supplier<NetworkEvent.Context> ctx) {
-        ServerPlayer player = ctx.get().getSender();
+    public void handle(@Nonnull PacketContext ctx) {
+        ServerPlayer player = ctx.sender();
         if (player == null) {
             return;
         }

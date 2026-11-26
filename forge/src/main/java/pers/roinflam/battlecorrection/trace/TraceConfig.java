@@ -1,0 +1,76 @@
+package pers.roinflam.battlecorrection.trace;
+
+import net.minecraftforge.common.ForgeConfigSpec;
+import pers.roinflam.battlecorrection.config.ConfigBattle;
+
+/**
+ * battlecorrection-battle.toml 里的 damageTrace 段。段的位置由 {@link ConfigBattle} 留出，
+ * Forge 平台实现在那里调 {@link #define}，键路径、注释、默认值和以前写在 ConfigBattle 里时一字不差。
+ * 几项值在 ConfigBattle 建表时才填上，入口构造期注册配置之前别读。
+ */
+public final class TraceConfig {
+
+    public static ForgeConfigSpec.BooleanValue OP_ONLY;
+    public static ForgeConfigSpec.IntValue MAX_MINUTES;
+    public static ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> MOD_NAMES;
+    public static ForgeConfigSpec.IntValue MERGE_TICKS;
+    public static ForgeConfigSpec.IntValue MAX_DEPTH;
+
+    private TraceConfig() {
+    }
+
+    public static void define(ForgeConfigSpec.Builder builder) {
+        // 伤害追踪
+        builder.comment(
+                "===============================================================",
+                "Damage Trace - 伤害追踪（/battlecorrection damage）",
+                "==============================================================="
+        ).push("damageTrace");
+
+        OP_ONLY = builder
+                .comment(
+                        "[EN] Only operators (level 2) may use damage tracing",
+                        "     false = every player can trace their own damage and other players' damage (default)",
+                        "[中文] 只允许 OP（2 级）使用伤害追踪",
+                        "     false = 所有玩家都能追踪自己和其他玩家的伤害（默认）"
+                )
+                .define("damageTraceOpOnly", false);
+
+        MAX_MINUTES = builder
+                .comment(
+                        "[EN] Tracing switches itself off after this many minutes (also the upper limit a player can request)",
+                        "[中文] 追踪开启多少分钟后自动关闭（也是玩家能指定的最长时间）"
+                )
+                .defineInRange("damageTraceMaxMinutes", 10, 1, 120);
+
+        MOD_NAMES = builder
+                .comment(
+                        "[EN] Mod names shown in the damage trace, one entry per mod in the form modid=Name",
+                        "     Mods not listed use the bracketed name at the start of the jar file name, then the name declared by the mod",
+                        "[中文] 伤害追踪里显示的模组名，每项写成 modid=名称",
+                        "     未列出的模组依次使用 jar 文件名开头方括号内的名称、模组自身声明的名称"
+                )
+                .defineListAllowEmpty(java.util.List.of("damageTraceModNames"), java.util.List::of,
+                        o -> o instanceof String str && str.indexOf('=') > 0);
+
+        MERGE_TICKS = builder
+                .comment(
+                        "[EN] Hits started by the same attacker within this many ticks of the first one count as one attack",
+                        "     (sweeps, area attacks and shotgun pellets landing on several targets). 0 = only the same tick",
+                        "[中文] 同一发起者在第一击之后多少游戏刻内打出的伤害算作同一次攻击",
+                        "     （横扫、范围攻击、霰弹同时命中多个目标）。0 = 只合并同一游戏刻"
+                )
+                .defineInRange("damageTraceMergeTicks", 1, 0, 20);
+
+        MAX_DEPTH = builder
+                .comment(
+                        "[EN] How many levels of chained damage are recorded one by one (damage dealt while another damage is being resolved)",
+                        "     Deeper levels are summarized as a single line in the level above",
+                        "[中文] 连锁伤害（一次伤害结算过程中又引出的伤害）逐条记录的层数",
+                        "     超出的层合并为上一层里的一行说明"
+                )
+                .defineInRange("damageTraceMaxDepth", 8, 1, 32);
+
+        builder.pop();
+    }
+}

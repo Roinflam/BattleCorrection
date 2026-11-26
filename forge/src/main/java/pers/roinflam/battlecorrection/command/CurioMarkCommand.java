@@ -20,12 +20,12 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 import pers.roinflam.battlecorrection.compat.CurioMark;
+import pers.roinflam.battlecorrection.compat.slots.SlotBackends;
 import pers.roinflam.battlecorrection.config.ConfigAttribute;
 import pers.roinflam.battlecorrection.utils.LogUtil;
 import pers.roinflam.battlecorrection.utils.util.ItemUtil;
-import top.theillusivec4.curios.api.CuriosApi;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -142,7 +142,7 @@ public final class CurioMarkCommand {
         }
 
         String slotId = readSlot(context);
-        if (!CurioMark.ANY.equals(slotId) && !CuriosApi.getSlots(false).containsKey(slotId)) {
+        if (!CurioMark.ANY.equals(slotId) && !SlotBackends.get().slotIds(false).contains(slotId)) {
             source.sendFailure(Component.translatable("command.battlecorrection.curio.unknown_slot", slotId));
             return 0;
         }
@@ -253,7 +253,7 @@ public final class CurioMarkCommand {
                     ItemUtil.chatName(stack), CurioMark.joinSlotNames(slots)), false);
         }
         for (CurioMark.ModifierEntry entry : modifiers) {
-            ResourceLocation attributeId = ForgeRegistries.ATTRIBUTES.getKey(entry.attribute());
+            ResourceLocation attributeId = BuiltInRegistries.ATTRIBUTE.getKey(entry.attribute());
             source.sendSuccess(() -> Component.translatable("command.battlecorrection.curio.attr_line",
                     attributeId == null ? "?" : attributeId.toString(),
                     ItemStack.ATTRIBUTE_MODIFIER_FORMAT.format(entry.modifier().getAmount()),
@@ -292,7 +292,7 @@ public final class CurioMarkCommand {
                     String.join(" / ", OPERATION_NAMES)));
             return 0;
         }
-        if (!CurioMark.ANY.equals(slotId) && !CuriosApi.getSlots(false).containsKey(slotId)) {
+        if (!CurioMark.ANY.equals(slotId) && !SlotBackends.get().slotIds(false).contains(slotId)) {
             source.sendFailure(Component.translatable("command.battlecorrection.curio.unknown_slot", slotId));
             return 0;
         }
@@ -491,7 +491,7 @@ public final class CurioMarkCommand {
     private static Attribute readAttribute(@Nonnull CommandSourceStack source,
                                            @Nonnull CommandContext<CommandSourceStack> context) {
         ResourceLocation attributeId = ResourceLocationArgument.getId(context, ARG_ATTRIBUTE);
-        Attribute attribute = ForgeRegistries.ATTRIBUTES.getValue(attributeId);
+        Attribute attribute = BuiltInRegistries.ATTRIBUTE.get(attributeId);
         if (attribute == null) {
             source.sendFailure(Component.translatable("command.battlecorrection.curio.unknown_attribute",
                     attributeId.toString()));
@@ -512,7 +512,7 @@ public final class CurioMarkCommand {
     @Nonnull
     private static CompletableFuture<Suggestions> suggestAttributes(
             @Nonnull CommandContext<CommandSourceStack> context, @Nonnull SuggestionsBuilder builder) {
-        return SharedSuggestionProvider.suggestResource(ForgeRegistries.ATTRIBUTES.getKeys(), builder);
+        return SharedSuggestionProvider.suggestResource(BuiltInRegistries.ATTRIBUTE.keySet(), builder);
     }
 
     /**
@@ -531,7 +531,7 @@ public final class CurioMarkCommand {
         }
         List<ResourceLocation> ids = new ArrayList<>();
         for (CurioMark.ModifierEntry entry : CurioMark.getModifiers(player.getMainHandItem())) {
-            ResourceLocation id = ForgeRegistries.ATTRIBUTES.getKey(entry.attribute());
+            ResourceLocation id = BuiltInRegistries.ATTRIBUTE.getKey(entry.attribute());
             if (id != null && !ids.contains(id)) {
                 ids.add(id);
             }
@@ -547,7 +547,7 @@ public final class CurioMarkCommand {
      */
     @Nonnull
     private static CompletableFuture<Suggestions> suggestAllSlots(@Nonnull SuggestionsBuilder builder) {
-        List<String> slotIds = new ArrayList<>(CuriosApi.getSlots(false).keySet());
+        List<String> slotIds = new ArrayList<>(SlotBackends.get().slotIds(false));
         slotIds.sort(String::compareTo);
         return buildOrderedSuggestions(builder, true, slotIds);
     }

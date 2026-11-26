@@ -296,7 +296,7 @@ public class FlatTextArea extends AbstractWidget {
      */
     public void setBounds(int y, int height) {
         setY(y);
-        setHeight(height);
+        this.height = height;
         if (updateGeometry()) {
             layout.rebuild(doc, wrapWidth());
         }

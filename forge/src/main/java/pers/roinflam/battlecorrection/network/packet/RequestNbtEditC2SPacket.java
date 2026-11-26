@@ -7,14 +7,13 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraftforge.network.NetworkEvent;
+import pers.roinflam.battlecorrection.network.PacketContext;
 import pers.roinflam.battlecorrection.editor.EditorPage;
 import pers.roinflam.battlecorrection.editor.ItemEditorAccess;
 import pers.roinflam.battlecorrection.editor.NbtEditAccess;
 import pers.roinflam.battlecorrection.editor.NbtEditTarget;
 
 import javax.annotation.Nonnull;
-import java.util.function.Supplier;
 
 /**
  * 客户端 → 服务端：请求编辑看着的实体 / 方块实体
@@ -44,8 +43,8 @@ public class RequestNbtEditC2SPacket {
         return new RequestNbtEditC2SPacket(target, page);
     }
 
-    public void handle(@Nonnull Supplier<NetworkEvent.Context> ctx) {
-        ServerPlayer player = ctx.get().getSender();
+    public void handle(@Nonnull PacketContext ctx) {
+        ServerPlayer player = ctx.sender();
         if (player == null) {
             return;
         }

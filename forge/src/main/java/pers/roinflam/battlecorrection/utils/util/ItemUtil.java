@@ -6,6 +6,7 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.item.ItemStack;
 
 import javax.annotation.Nonnull;
+import pers.roinflam.battlecorrection.platform.Services;
 
 /**
  * 物品工具类
@@ -41,7 +42,7 @@ public class ItemUtil {
             return plain;
         }
         return ComponentUtils.wrapInSquareBrackets(stack.getItem().getName(stack))
-                .withStyle(stack.getRarity().getStyleModifier());
+                .withStyle(Services.platform().rarityStyle(stack.getRarity()));
     }
 
     private static int jsonLength(@Nonnull Component component) {

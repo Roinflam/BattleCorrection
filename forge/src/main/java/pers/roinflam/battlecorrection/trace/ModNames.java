@@ -5,7 +5,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.forgespi.language.IModFileInfo;
 import net.minecraftforge.forgespi.language.IModInfo;
-import pers.roinflam.battlecorrection.config.ConfigBattle;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -93,7 +92,7 @@ public final class ModNames {
     @Nonnull
     public static String displayName(@Nonnull String modId, @Nullable IModFileInfo info) {
         try {
-            for (String line : ConfigBattle.DAMAGE_TRACE_MOD_NAMES.get()) {
+            for (String line : TraceConfig.MOD_NAMES.get()) {
                 int eq = line.indexOf('=');
                 if (eq > 0 && line.substring(0, eq).trim().equals(modId)) {
                     String v = line.substring(eq + 1).trim();

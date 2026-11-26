@@ -5,7 +5,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.NetworkEvent;
+import pers.roinflam.battlecorrection.network.PacketContext;
 import pers.roinflam.battlecorrection.editor.ItemEditorAccess;
 import pers.roinflam.battlecorrection.network.ModNetwork;
 import pers.roinflam.battlecorrection.utils.LogUtil;
@@ -17,7 +17,6 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /**
  * 分片传输：把大包切成若干小块发，收齐再拼回来
@@ -249,9 +248,12 @@ public abstract class ChunkedPacket {
      *
      * @param ctx 网络上下文
      */
-    public void handle(@Nonnull Supplier<NetworkEvent.Context> ctx) {
-        ServerPlayer sender = ctx.get().getSender();
-        boolean onServer = sender != null;
+    public void handle(@Nonnull PacketContext ctx) {
+        boolean onServer = ctx.toServer();
+        ServerPlayer sender = onServer ? ctx.sender() : null;
+        if (onServer && sender == null) {
+            return;
+        }
         String key = onServer ? "p:" + sender.getUUID() : "server";
 
         dropStale();

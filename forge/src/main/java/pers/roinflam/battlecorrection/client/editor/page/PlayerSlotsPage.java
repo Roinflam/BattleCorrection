@@ -13,8 +13,8 @@ import pers.roinflam.battlecorrection.client.editor.widget.FlatButton;
 import pers.roinflam.battlecorrection.client.editor.widget.FlatEditBox;
 import pers.roinflam.battlecorrection.client.editor.widget.ScrollList;
 import pers.roinflam.battlecorrection.compat.CurioMark;
-import pers.roinflam.battlecorrection.compat.CurioSlotManager;
-import pers.roinflam.battlecorrection.compat.CuriosIntegration;
+import pers.roinflam.battlecorrection.compat.slots.SlotBackend;
+import pers.roinflam.battlecorrection.compat.slots.SlotBackends;
 import pers.roinflam.battlecorrection.editor.EditorPage;
 import pers.roinflam.battlecorrection.network.ModNetwork;
 import pers.roinflam.battlecorrection.network.packet.SetCurioSlotsC2SPacket;
@@ -124,7 +124,7 @@ public class PlayerSlotsPage extends EditorPageBase {
 
     @Override
     protected void build() {
-        if (!CuriosIntegration.isCuriosLoaded() || !hasInventory()) {
+        if (!SlotBackends.present() || !hasInventory()) {
             return;
         }
         formTop = y + height - FORM_HEIGHT;
@@ -171,7 +171,7 @@ public class PlayerSlotsPage extends EditorPageBase {
 
     @Override
     public void render(@Nonnull GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        if (!CuriosIntegration.isCuriosLoaded()) {
+        if (!SlotBackends.present()) {
             paragraph(g, Component.translatable("gui.battlecorrection.editor.curios.not_loaded"), x, y, width,
                     EditorTheme.TEXT_MUTED);
             return;
@@ -292,7 +292,7 @@ public class PlayerSlotsPage extends EditorPageBase {
             return;
         }
         int current = parseCount(countBox.getValue(), row.count);
-        int target = Mth.clamp(current + delta, 0, CurioSlotManager.MAX_SLOTS);
+        int target = Mth.clamp(current + delta, 0, SlotBackend.MAX_SLOTS);
         countBox.setValue(String.valueOf(target));
         send(row.id, target);
     }
@@ -308,7 +308,7 @@ public class PlayerSlotsPage extends EditorPageBase {
         if (row == null) {
             return;
         }
-        send(row.id, Mth.clamp(parseCount(countBox.getValue(), row.count), 0, CurioSlotManager.MAX_SLOTS));
+        send(row.id, Mth.clamp(parseCount(countBox.getValue(), row.count), 0, SlotBackend.MAX_SLOTS));
     }
 
     /**
@@ -319,7 +319,7 @@ public class PlayerSlotsPage extends EditorPageBase {
             return;
         }
         String id = customBox.getValue().trim();
-        if (!CurioSlotManager.isValidId(id)) {
+        if (!SlotBackends.get().isValidSlotId(id)) {
             status = Component.translatable("gui.battlecorrection.editor.slots.status.bad_id");
             statusColor = EditorTheme.DANGER;
             return;

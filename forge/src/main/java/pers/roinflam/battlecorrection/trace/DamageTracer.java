@@ -34,7 +34,6 @@ import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.living.ShieldBlockEvent;
 import net.minecraftforge.event.entity.player.CriticalHitEvent;
 import net.minecraftforge.server.ServerLifecycleHooks;
-import pers.roinflam.battlecorrection.config.ConfigBattle;
 import pers.roinflam.battlecorrection.mixin.trace.LivingEntityTraceAccessor;
 import pers.roinflam.battlecorrection.network.ModNetwork;
 import pers.roinflam.battlecorrection.trace.compat.ModTraces;
@@ -471,7 +470,7 @@ public final class DamageTracer {
 
     private static int maxDepth() {
         try {
-            return ConfigBattle.DAMAGE_TRACE_MAX_DEPTH.get();
+            return TraceConfig.MAX_DEPTH.get();
         } catch (IllegalStateException e) {
             return 8;
         }
@@ -479,7 +478,7 @@ public final class DamageTracer {
 
     private static int mergeTicks() {
         try {
-            return ConfigBattle.DAMAGE_TRACE_MERGE_TICKS.get();
+            return TraceConfig.MERGE_TICKS.get();
         } catch (IllegalStateException e) {
             return 1;
         }

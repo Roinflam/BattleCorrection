@@ -13,7 +13,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 import pers.roinflam.battlecorrection.editor.ItemEditTarget;
 import pers.roinflam.battlecorrection.editor.NbtEditTarget;
 import pers.roinflam.battlecorrection.network.packet.ApplyItemEditC2SPacket;
@@ -135,7 +135,7 @@ public final class EditorSession {
         this.target = target;
         this.original = stack == null ? null : stack.copy();
         this.working = stack == null ? null : stack.copy();
-        ResourceLocation id = stack == null ? null : ForgeRegistries.ITEMS.getKey(stack.getItem());
+        ResourceLocation id = stack == null ? null : BuiltInRegistries.ITEM.getKey(stack.getItem());
         this.itemId = stack == null ? null : (id == null ? new ResourceLocation("minecraft", "air") : id);
         this.originalItemId = this.itemId;
         this.hasForgeCaps = stack != null && stack.save(new CompoundTag()).contains(KEY_FORGE_CAPS);
@@ -246,7 +246,7 @@ public final class EditorSession {
         if (id.equals(itemId)) {
             return;
         }
-        Item item = ForgeRegistries.ITEMS.containsKey(id) ? ForgeRegistries.ITEMS.getValue(id) : null;
+        Item item = BuiltInRegistries.ITEM.containsKey(id) ? BuiltInRegistries.ITEM.get(id) : null;
         if (item == null || item == Items.AIR) {
             throw new IllegalArgumentException(I18n.get("gui.battlecorrection.editor.item.unknown", id));
         }

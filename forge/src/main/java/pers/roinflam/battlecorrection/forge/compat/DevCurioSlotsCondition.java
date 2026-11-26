@@ -1,4 +1,4 @@
-package pers.roinflam.battlecorrection.compat;
+package pers.roinflam.battlecorrection.forge.compat;
 
 import com.google.gson.JsonObject;
 import net.minecraft.resources.ResourceLocation;

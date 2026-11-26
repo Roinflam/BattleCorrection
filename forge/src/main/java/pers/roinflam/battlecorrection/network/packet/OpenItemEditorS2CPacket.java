@@ -1,15 +1,12 @@
 package pers.roinflam.battlecorrection.network.packet;
 
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
+import pers.roinflam.battlecorrection.network.PacketContext;
 import pers.roinflam.battlecorrection.client.editor.ItemEditorClient;
 import pers.roinflam.battlecorrection.editor.EditorPage;
 import pers.roinflam.battlecorrection.editor.ItemEditTarget;
 
 import javax.annotation.Nonnull;
-import java.util.function.Supplier;
 
 /**
  * 服务端 → 客户端：打开物品编辑器
@@ -18,7 +15,7 @@ import java.util.function.Supplier;
  * 按位置取就行，少传一份 NBT。命令 {@code /battlecorrection edit} 走这条路；
  * 快捷键在客户端本地直接开界面，不经过这个包。
  * <p>
- * 处理方法里引用了客户端类，必须包在 DistExecutor 的 lambda 里，专用服务端加载这个类时才不会去找 Minecraft 类。
+ * 处理方法引用了客户端类，只在客户端收包时才会被调到；JVM 到调用时才加载被调的类，专用服务端上碰不到它。
  */
 public class OpenItemEditorS2CPacket {
 
@@ -62,7 +59,7 @@ public class OpenItemEditorS2CPacket {
      *
      * @param ctx 网络上下文
      */
-    public void handle(@Nonnull Supplier<NetworkEvent.Context> ctx) {
-        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ItemEditorClient.openFromServer(target, page));
+    public void handle(@Nonnull PacketContext ctx) {
+        ItemEditorClient.openFromServer(target, page);
     }
 }

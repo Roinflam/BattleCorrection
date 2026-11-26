@@ -86,7 +86,7 @@ public enum ModToolTiers implements Tier {
         return this.repairIngredient.get();
     }
 
-    @Override
+    // Forge 的 Tier 才有这个方法（原版没有），不写 @Override，common 里照样能编
     @Nullable
     public TagKey<Block> getTag() {
         return BlockTags.NEEDS_DIAMOND_TOOL;
