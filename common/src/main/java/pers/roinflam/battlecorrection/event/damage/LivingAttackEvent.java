@@ -2,8 +2,8 @@ package pers.roinflam.battlecorrection.event.damage;
 
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
-import net.neoforged.bus.api.ICancellableEvent;
-import net.neoforged.neoforge.event.entity.living.LivingEvent;
+import pers.roinflam.battlecorrection.bus.ICancellableEvent;
+import pers.roinflam.battlecorrection.event.LivingEvent;
 
 /**
  * 伤害链「攻击阶段」：生物受到攻击、任何检查（无敌、已死、抗火）之前发出，可取消。
@@ -17,18 +17,24 @@ import net.neoforged.neoforge.event.entity.living.LivingEvent;
  *   <li>{@link #getAmount()} 是原始伤害，只读。</li>
  * </ul>
  * <p>
- * 发出端在 {@code event/damage/DamageStages} 和 {@code mixin/damage/} 两个 mixin 里。
+ * 发出端在 {@code neoforge/damage/DamageStages} 和 {@code mixin/damage/} 两个 mixin 里。
  * 名字和 NeoForge 的 {@code LivingDamageEvent} 等撞了的，同一个文件两个都要用时写全名。
  * </p>
  */
 public class LivingAttackEvent extends LivingEvent implements ICancellableEvent {
+    private final LivingEntity entity;
     private final DamageSource source;
     private final float amount;
 
     public LivingAttackEvent(LivingEntity entity, DamageSource source, float amount) {
-        super(entity);
+        this.entity = entity;
         this.source = source;
         this.amount = amount;
+    }
+
+    @Override
+    public LivingEntity getEntity() {
+        return entity;
     }
 
     public DamageSource getSource() {

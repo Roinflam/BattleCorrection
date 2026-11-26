@@ -2,8 +2,8 @@ package pers.roinflam.battlecorrection.event.damage;
 
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
-import net.neoforged.bus.api.ICancellableEvent;
-import net.neoforged.neoforge.event.entity.living.LivingEvent;
+import pers.roinflam.battlecorrection.bus.ICancellableEvent;
+import pers.roinflam.battlecorrection.event.LivingEvent;
 
 /**
  * 伤害链「伤害阶段」：护甲、抗性减免和扣吸收都做完之后、扣血之前发出，可取消。
@@ -17,13 +17,19 @@ import net.neoforged.neoforge.event.entity.living.LivingEvent;
  * </p>
  */
 public class LivingDamageEvent extends LivingEvent implements ICancellableEvent {
+    private final LivingEntity entity;
     private final DamageSource source;
     private float amount;
 
     public LivingDamageEvent(LivingEntity entity, DamageSource source, float amount) {
-        super(entity);
+        this.entity = entity;
         this.source = source;
         this.amount = amount;
+    }
+
+    @Override
+    public LivingEntity getEntity() {
+        return entity;
     }
 
     public DamageSource getSource() {

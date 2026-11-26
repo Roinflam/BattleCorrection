@@ -24,11 +24,11 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
-import net.neoforged.neoforge.client.event.ScreenEvent;
+import pers.roinflam.battlecorrection.client.event.ContainerKeyPressedEvent;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
+import pers.roinflam.battlecorrection.client.event.ClientTickEvent;
+import pers.roinflam.battlecorrection.bus.SubscribeEvent;
+import pers.roinflam.battlecorrection.bus.EventBusSubscriber;
 import org.lwjgl.glfw.GLFW;
 import pers.roinflam.battlecorrection.editor.EditorPage;
 import pers.roinflam.battlecorrection.editor.ItemEditTarget;
@@ -91,7 +91,7 @@ public final class ItemEditorClient {
     /**
      * MOD 总线：注册按键
      */
-    @EventBusSubscriber(modid = Reference.MOD_ID, bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
+    @net.neoforged.fml.common.EventBusSubscriber(modid = Reference.MOD_ID, bus = net.neoforged.fml.common.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
     public static final class ModBusEvents {
 
         private ModBusEvents() {
@@ -102,7 +102,7 @@ public final class ItemEditorClient {
          *
          * @param evt 事件
          */
-        @SubscribeEvent
+        @net.neoforged.bus.api.SubscribeEvent
         public static void onRegisterKeyMappings(@Nonnull RegisterKeyMappingsEvent evt) {
             evt.register(KEY_OPEN);
             evt.register(KEY_OPEN_SNBT);
@@ -114,7 +114,7 @@ public final class ItemEditorClient {
     /**
      * FORGE 总线：按键检测
      */
-    @EventBusSubscriber(modid = Reference.MOD_ID, bus = EventBusSubscriber.Bus.GAME, value = Dist.CLIENT)
+    @EventBusSubscriber(client = true)
     public static final class ForgeBusEvents {
 
         private ForgeBusEvents() {
@@ -151,7 +151,7 @@ public final class ItemEditorClient {
          * @param evt 事件（Post = 界面自己没处理这个键）
          */
         @SubscribeEvent
-        public static void onScreenKeyPressed(@Nonnull ScreenEvent.KeyPressed.Post evt) {
+        public static void onScreenKeyPressed(@Nonnull ContainerKeyPressedEvent evt) {
             Screen screen = evt.getScreen();
             if (!(screen instanceof AbstractContainerScreen<?> containerScreen)) {
                 return;

@@ -12,7 +12,9 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.fml.loading.FMLEnvironment;
 import org.slf4j.Logger;
+import pers.roinflam.battlecorrection.bus.BattleBus;
 import pers.roinflam.battlecorrection.compat.CuriosIntegration;
 import pers.roinflam.battlecorrection.compat.DevCurioSlotsCondition;
 import pers.roinflam.battlecorrection.config.ConfigAttribute;
@@ -21,6 +23,10 @@ import pers.roinflam.battlecorrection.init.ModAttributes;
 import pers.roinflam.battlecorrection.init.ModCreativeTabs;
 import pers.roinflam.battlecorrection.init.ModItems;
 import pers.roinflam.battlecorrection.init.ModMobEffects;
+import pers.roinflam.battlecorrection.event.Subscribers;
+import pers.roinflam.battlecorrection.neoforge.forward.NeoForwarding;
+import pers.roinflam.battlecorrection.neoforge.platform.NeoForgeClientPlatform;
+import pers.roinflam.battlecorrection.neoforge.platform.NeoForgePlatformRegistry;
 import pers.roinflam.battlecorrection.network.ModNetwork;
 import pers.roinflam.battlecorrection.utils.Reference;
 
@@ -42,11 +48,20 @@ public class BattleCorrection {
         LOGGER.info("  作者: Roinflam");
         LOGGER.info("=======================================");
 
+        // 转发要先装好，下面登记的监听才收得到平台事件
+        NeoForwarding.install(FMLEnvironment.dist, modEventBus);
+        BattleBus.registerAll(Subscribers.COMMON);
+        if (FMLEnvironment.dist.isClient()) {
+            BattleBus.registerAll(Subscribers.CLIENT);
+            NeoForgeClientPlatform.attach(modEventBus);
+        }
+
         // 注册延迟注册器
         ModItems.ITEMS.register(modEventBus);
         ModAttributes.ATTRIBUTES.register(modEventBus);
         ModCreativeTabs.CREATIVE_MODE_TABS.register(modEventBus);
         ModMobEffects.MOB_EFFECTS.register(modEventBus);
+        NeoForgePlatformRegistry.attach(modEventBus);
         // 数据包条件：开发环境给玩家默认饰品栏（配置 devCurioSlots 控制）
         DevCurioSlotsCondition.register(modEventBus);
 

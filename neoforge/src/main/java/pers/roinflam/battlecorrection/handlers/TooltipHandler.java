@@ -7,9 +7,9 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
-import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
+import pers.roinflam.battlecorrection.event.ItemTooltipEvent;
+import pers.roinflam.battlecorrection.bus.SubscribeEvent;
+import pers.roinflam.battlecorrection.bus.EventBusSubscriber;
 import pers.roinflam.battlecorrection.item.manage.ItemStaff;
 import pers.roinflam.battlecorrection.utils.Reference;
 
@@ -19,7 +19,7 @@ import javax.annotation.Nonnull;
  * 统一的物品工具提示处理器
  * 自动为所有 ItemStaff 添加工具提示
  */
-@EventBusSubscriber(modid = Reference.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(client = true)
 public class TooltipHandler {
 
     /**

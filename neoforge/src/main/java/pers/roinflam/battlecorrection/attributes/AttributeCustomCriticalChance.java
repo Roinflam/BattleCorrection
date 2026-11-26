@@ -6,9 +6,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
 import pers.roinflam.battlecorrection.event.damage.LivingHurtEvent;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
+import pers.roinflam.battlecorrection.bus.EventPriority;
+import pers.roinflam.battlecorrection.bus.SubscribeEvent;
+import pers.roinflam.battlecorrection.bus.EventBusSubscriber;
 import pers.roinflam.battlecorrection.config.ConfigAttribute;
 import pers.roinflam.battlecorrection.init.ModAttributes;
 import pers.roinflam.battlecorrection.utils.LogUtil;
@@ -29,7 +29,7 @@ import javax.annotation.Nullable;
  * 每次近战判定前都会先清掉上一次的结果：如果上一次的伤害事件在两次读写之间被别的模组取消，
  * 残留的暴击标记不会再"白送"给下一次攻击。
  */
-@EventBusSubscriber(modid = Reference.MOD_ID)
+@EventBusSubscriber
 public class AttributeCustomCriticalChance {
 
     private static final String NBT_CRITICAL_CHECKED = "BattleCorrection_CriticalChecked";
@@ -41,7 +41,7 @@ public class AttributeCustomCriticalChance {
      *
      * @param evt 生物受伤事件（护甲计算之前触发）
      */
-    @SubscribeEvent(priority = EventPriority.HIGH)
+    @SubscribeEvent(priority = EventPriority.HIGH, order = 20)
     public static void onLivingHurt(@Nonnull LivingHurtEvent evt) {
         if (evt.getEntity().level().isClientSide()) {
             return;

@@ -9,9 +9,9 @@ import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.Projectile;
 import pers.roinflam.battlecorrection.event.damage.LivingDamageEvent;
 import pers.roinflam.battlecorrection.event.damage.LivingHurtEvent;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
+import pers.roinflam.battlecorrection.bus.EventPriority;
+import pers.roinflam.battlecorrection.bus.SubscribeEvent;
+import pers.roinflam.battlecorrection.bus.EventBusSubscriber;
 import pers.roinflam.battlecorrection.config.ConfigBattle;
 import pers.roinflam.battlecorrection.utils.LogUtil;
 import pers.roinflam.battlecorrection.utils.Reference;
@@ -29,7 +29,7 @@ import javax.annotation.Nullable;
  * 魔法由 {@link MagicDamageClassifier} 判定，是独立层，在基础层之上再乘一次。
  * 例如玩家的火球 = 弹射物倍率 × 魔法倍率，玩家亲手打出的射线法术 = 近战倍率 × 魔法倍率。
  */
-@EventBusSubscriber(modid = Reference.MOD_ID)
+@EventBusSubscriber
 public class DamageEventListener {
 
     /**
@@ -49,7 +49,7 @@ public class DamageEventListener {
      *
      * @param evt 生物受伤事件（护甲计算之前触发）
      */
-    @SubscribeEvent
+    @SubscribeEvent(order = 20)
     public static void onLivingHurt(@Nonnull LivingHurtEvent evt) {
         if (evt.getEntity().level().isClientSide() || !ConfigBattle.COMBO_CORRECTION.get()) {
             return;
@@ -90,7 +90,7 @@ public class DamageEventListener {
      *
      * @param evt 生物伤害事件（护甲计算之后触发）
      */
-    @SubscribeEvent(priority = EventPriority.LOW)
+    @SubscribeEvent(priority = EventPriority.LOW, order = 10)
     public static void onLivingDamage(@Nonnull LivingDamageEvent evt) {
         if (evt.getEntity().level().isClientSide()) {
             return;

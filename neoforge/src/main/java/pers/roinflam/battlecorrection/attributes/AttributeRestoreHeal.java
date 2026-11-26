@@ -1,9 +1,9 @@
 package pers.roinflam.battlecorrection.attributes;
 
 import net.minecraft.world.entity.LivingEntity;
-import net.neoforged.neoforge.event.entity.living.LivingHealEvent;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
+import pers.roinflam.battlecorrection.event.LivingHealEvent;
+import pers.roinflam.battlecorrection.bus.SubscribeEvent;
+import pers.roinflam.battlecorrection.bus.EventBusSubscriber;
 import pers.roinflam.battlecorrection.config.ConfigAttribute;
 import pers.roinflam.battlecorrection.init.ModAttributes;
 import pers.roinflam.battlecorrection.utils.LogUtil;
@@ -16,7 +16,7 @@ import javax.annotation.Nonnull;
  * 治疗恢复加成属性
  * 提高自身受到的治疗效果，如自然恢复、瞬间治疗药水等
  */
-@EventBusSubscriber(modid = Reference.MOD_ID)
+@EventBusSubscriber
 public class AttributeRestoreHeal {
 
     /**

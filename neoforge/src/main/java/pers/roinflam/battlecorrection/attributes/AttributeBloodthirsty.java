@@ -4,9 +4,9 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import pers.roinflam.battlecorrection.event.damage.LivingDamageEvent;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
+import pers.roinflam.battlecorrection.bus.EventPriority;
+import pers.roinflam.battlecorrection.bus.SubscribeEvent;
+import pers.roinflam.battlecorrection.bus.EventBusSubscriber;
 import pers.roinflam.battlecorrection.config.ConfigAttribute;
 import pers.roinflam.battlecorrection.init.ModAttributes;
 import pers.roinflam.battlecorrection.utils.LogUtil;
@@ -20,7 +20,7 @@ import javax.annotation.Nonnull;
  * 吸血属性
  * 根据近战伤害值恢复等量的生命值（需要完整攻击才能触发）
  */
-@EventBusSubscriber(modid = Reference.MOD_ID)
+@EventBusSubscriber
 public class AttributeBloodthirsty {
 
     /**
@@ -31,7 +31,7 @@ public class AttributeBloodthirsty {
      *
      * @param evt 生物伤害事件（护甲计算之后触发）
      */
-    @SubscribeEvent(priority = EventPriority.LOWEST)
+    @SubscribeEvent(priority = EventPriority.LOWEST, order = 20)
     public static void onLivingDamage(@Nonnull LivingDamageEvent evt) {
         if (evt.getEntity().level().isClientSide()) {
             return;

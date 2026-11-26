@@ -8,12 +8,12 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
-import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import pers.roinflam.battlecorrection.event.EntityJoinLevelEvent;
 import pers.roinflam.battlecorrection.event.damage.LivingAttackEvent;
 import pers.roinflam.battlecorrection.event.damage.LivingDamageEvent;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
+import pers.roinflam.battlecorrection.bus.EventPriority;
+import pers.roinflam.battlecorrection.bus.SubscribeEvent;
+import pers.roinflam.battlecorrection.bus.EventBusSubscriber;
 import pers.roinflam.battlecorrection.config.ConfigBattle;
 import pers.roinflam.battlecorrection.utils.LogUtil;
 import pers.roinflam.battlecorrection.utils.Reference;
@@ -27,7 +27,7 @@ import java.util.UUID;
  * 受伤事件监听器
  * 处理PVP伤害调整、受击无敌时间修改和攻击冷却开关
  */
-@EventBusSubscriber(modid = Reference.MOD_ID)
+@EventBusSubscriber
 public class InjuryEventListener {
 
     public static final ResourceLocation ATTACK_COOLDOWN_ID = ModifierIds.of("attack_cooldown");
@@ -67,7 +67,7 @@ public class InjuryEventListener {
      *
      * @param evt 生物攻击事件
      */
-    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    @SubscribeEvent(priority = EventPriority.HIGHEST, order = 20)
     public static void onLivingAttack(@Nonnull LivingAttackEvent evt) {
         if (evt.getEntity().level().isClientSide() || !(evt.getEntity() instanceof Player victim)) {
             return;
@@ -105,7 +105,7 @@ public class InjuryEventListener {
      *
      * @param evt 生物伤害事件（护甲计算之后触发）
      */
-    @SubscribeEvent(priority = EventPriority.LOW)
+    @SubscribeEvent(priority = EventPriority.LOW, order = 20)
     public static void onLivingDamage(@Nonnull LivingDamageEvent evt) {
         LivingEntity hurter = evt.getEntity();
         if (hurter.level().isClientSide()) {
@@ -195,7 +195,7 @@ public class InjuryEventListener {
      *
      * @param evt 实体加入世界事件
      */
-    @SubscribeEvent
+    @SubscribeEvent(order = 20)
     public static void onEntityJoinLevel(@Nonnull EntityJoinLevelEvent evt) {
         if (evt.getLevel().isClientSide() || !(evt.getEntity() instanceof Player player)) {
             return;

@@ -12,9 +12,9 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
+import pers.roinflam.battlecorrection.event.PlayerEvent;
+import pers.roinflam.battlecorrection.bus.SubscribeEvent;
+import pers.roinflam.battlecorrection.bus.EventBusSubscriber;
 import pers.roinflam.battlecorrection.utils.Reference;
 
 import javax.annotation.Nonnull;
@@ -125,7 +125,7 @@ public class EnemyStaff extends ItemStaff {
     /**
      * 玩家下线时清理其未完成的选择
      */
-    @EventBusSubscriber(modid = Reference.MOD_ID)
+    @EventBusSubscriber
     public static final class SelectionCleaner {
 
         private SelectionCleaner() {
@@ -136,7 +136,7 @@ public class EnemyStaff extends ItemStaff {
          *
          * @param evt 玩家登出事件
          */
-        @SubscribeEvent
+        @SubscribeEvent(order = 10)
         public static void onPlayerLoggedOut(@Nonnull PlayerEvent.PlayerLoggedOutEvent evt) {
             SELECTIONS.remove(evt.getEntity().getUUID());
         }

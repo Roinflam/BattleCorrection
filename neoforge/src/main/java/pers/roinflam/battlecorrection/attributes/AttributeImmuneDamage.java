@@ -4,9 +4,9 @@ import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import pers.roinflam.battlecorrection.event.damage.LivingAttackEvent;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
+import pers.roinflam.battlecorrection.bus.EventPriority;
+import pers.roinflam.battlecorrection.bus.SubscribeEvent;
+import pers.roinflam.battlecorrection.bus.EventBusSubscriber;
 import pers.roinflam.battlecorrection.config.ConfigAttribute;
 import pers.roinflam.battlecorrection.init.ModAttributes;
 import pers.roinflam.battlecorrection.utils.LogUtil;
@@ -20,7 +20,7 @@ import javax.annotation.Nonnull;
  * 免疫伤害属性
  * 按照当前概率免疫攻击，最高100%
  */
-@EventBusSubscriber(modid = Reference.MOD_ID)
+@EventBusSubscriber
 public class AttributeImmuneDamage {
 
     /**
@@ -29,7 +29,7 @@ public class AttributeImmuneDamage {
      *
      * @param evt 生物攻击事件
      */
-    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    @SubscribeEvent(priority = EventPriority.HIGHEST, order = 10)
     public static void onLivingAttack(@Nonnull LivingAttackEvent evt) {
         if (evt.getEntity().level().isClientSide()) {
             return;

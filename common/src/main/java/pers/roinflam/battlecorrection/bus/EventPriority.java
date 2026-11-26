@@ -1,0 +1,13 @@
+package pers.roinflam.battlecorrection.bus;
+
+/**
+ * 监听优先级，五档，和 NeoForge / Forge 的同名枚举按名字一一对应（平台枚举可能多出档位，转发层只挂这五档）。
+ * 先 HIGHEST 后 LOWEST；同一档内按 {@link SubscribeEvent#order()} 从小到大，再按登记先后。
+ */
+public enum EventPriority {
+    HIGHEST,
+    HIGH,
+    NORMAL,
+    LOW,
+    LOWEST
+}

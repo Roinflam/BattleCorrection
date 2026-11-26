@@ -1,9 +1,9 @@
 package pers.roinflam.battlecorrection.attributes;
 
 import net.minecraft.world.entity.player.Player;
-import net.neoforged.neoforge.event.entity.player.CriticalHitEvent;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
+import pers.roinflam.battlecorrection.event.CriticalHitEvent;
+import pers.roinflam.battlecorrection.bus.SubscribeEvent;
+import pers.roinflam.battlecorrection.bus.EventBusSubscriber;
 import pers.roinflam.battlecorrection.config.ConfigAttribute;
 import pers.roinflam.battlecorrection.init.ModAttributes;
 import pers.roinflam.battlecorrection.utils.LogUtil;
@@ -16,7 +16,7 @@ import javax.annotation.Nonnull;
  * 原版暴击伤害加成属性
  * 只影响原版的下坠暴击(从高处落下攻击)
  */
-@EventBusSubscriber(modid = Reference.MOD_ID)
+@EventBusSubscriber
 public class AttributeCriticalHitDamage {
 
     /**

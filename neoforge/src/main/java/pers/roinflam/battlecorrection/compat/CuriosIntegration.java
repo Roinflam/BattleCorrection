@@ -3,6 +3,7 @@ package pers.roinflam.battlecorrection.compat;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.neoforge.common.NeoForge;
+import pers.roinflam.battlecorrection.bus.BattleBus;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLEnvironment;
 import pers.roinflam.battlecorrection.handlers.CurioMarkTooltipHandler;
@@ -45,7 +46,7 @@ public class CuriosIntegration {
             CurioMarkValidator.register();
             NeoForge.EVENT_BUS.register(CurioMarkEvents.class);
             if (FMLEnvironment.dist == Dist.CLIENT) {
-                NeoForge.EVENT_BUS.register(CurioMarkTooltipHandler.class);
+                BattleBus.register(CurioMarkTooltipHandler.class);
             }
             LogUtil.info("成功检测到Curios模组，已启用饰品栏属性支持和饰品栏标记功能");
         } else {

@@ -5,6 +5,7 @@
 // 2. common 里 client/ 包以外不许引用 net.minecraft.client：专用服上没有这些类，一解析到就 NoClassDefFoundError。
 //    现有的两个例外登记在 clientExceptions，不再新增。
 // 3. 带模组自己 @EventBusSubscriber 的类和 event/Subscribers 登记表一一对应：订阅类靠这张表加载，漏登记就静默不生效。
+//    注解要紧挨在类声明前面（中间只隔别的注解），嵌套类只认一层。
 // 4. common 里不许出现 SRG 名（m_数字_）和 ObfuscationReflectionHelper：NeoForge / Fabric 运行期都是 Mojang 名。
 def rulesRoot = rootProject.projectDir
 def pkgPath = 'src/main/java/pers/roinflam/battlecorrection'
@@ -69,11 +70,16 @@ tasks.register('checkSourceRules') {
                     if (!f.name.endsWith('.java')) return
                     def raw = f.getText('UTF-8')
                     def code = strip(raw)
-                    if (!(code =~ /@\s*EventBusSubscriber\b/)) return
-                    // 平台自己的 @EventBusSubscriber（转发器挂平台总线用）不算
+                    // 平台自己的 @EventBusSubscriber（转发器、平台模组总线用）不算；同一个文件两种都用时平台那个写全名
                     if (code =~ /\bimport\s+net\.(?:neoforged|minecraftforge)\.[\w.]*EventBusSubscriber\s*;/) return
-                    def rel = relOf(base, f)
-                    annotated << 'pers.roinflam.battlecorrection.' + rel.replace('/', '.').replaceAll(/\.java$/, '')
+                    def top = relOf(base, f).replaceAll(/\.java$/, '')
+                    def outer = 'pers.roinflam.battlecorrection.' + top.replace('/', '.')
+                    def simple = top.substring(top.lastIndexOf('/') + 1)
+                    def m = code =~ /@\s*EventBusSubscriber\b[^\n]*\n(?:\s*@[^\n]*\n)*[^\n]*?\b(?:class|interface|enum|record)\s+(\w+)/
+                    while (m.find()) {
+                        // 嵌套类按二进制名登记（Outer$Inner），只支持一层嵌套
+                        annotated << (m.group(1) == simple ? outer : outer + '$' + m.group(1))
+                    }
                 }
             }
             (annotated - listed).sort().each { problems << "event/Subscribers.java: 带 @EventBusSubscriber 但没登记：${it}" }
