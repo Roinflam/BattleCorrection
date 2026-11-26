@@ -253,8 +253,8 @@ public class EnchantmentsPage extends EditorPageBase {
 
     @Override
     public void render(@Nonnull GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        label(g, Component.translatable("gui.battlecorrection.editor.enchant.current", entries.size()), x, y);
-        label(g, Component.translatable("gui.battlecorrection.editor.enchant.all"), rightX, y);
+        label(g, Component.translatable("gui.battlecorrection.editor.enchant.current", entries.size()), x, y, rightX - COLUMN_GAP - x);
+        label(g, Component.translatable("gui.battlecorrection.editor.enchant.all"), rightX, y, x + width - rightX);
         label(g, Component.translatable("gui.battlecorrection.editor.enchant.level"), x, y + height - BOX_HEIGHT + 3);
     }
 

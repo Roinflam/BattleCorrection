@@ -46,6 +46,17 @@ public class FlatToggle extends AbstractWidget {
     }
 
     /**
+     * 限制整个控件（含文字）的宽度，文字放不下时截断补省略号（链式）
+     */
+    @Nonnull
+    public FlatToggle maxWidth(int maxWidth) {
+        if (width > maxWidth) {
+            width = Math.max(BOX, maxWidth);
+        }
+        return this;
+    }
+
+    /**
      * 设置悬停提示（链式）
      *
      * @param tooltip 提示
@@ -112,7 +123,14 @@ public class FlatToggle extends AbstractWidget {
         if (selected && active && !hovered) {
             textColor = EditorTheme.TEXT;
         }
-        g.drawString(font, getMessage(), x + BOX + 5, y + (HEIGHT - 8) / 2, textColor, false);
+        int textWidth = width - BOX - 5;
+        if (font.width(getMessage()) > textWidth) {
+            String plain = getMessage().getString();
+            plain = font.plainSubstrByWidth(plain, Math.max(0, textWidth - font.width("…"))) + "…";
+            g.drawString(font, plain, x + BOX + 5, y + (HEIGHT - 8) / 2, textColor, false);
+        } else {
+            g.drawString(font, getMessage(), x + BOX + 5, y + (HEIGHT - 8) / 2, textColor, false);
+        }
     }
 
     @Override

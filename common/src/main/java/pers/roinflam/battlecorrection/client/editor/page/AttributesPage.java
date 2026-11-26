@@ -372,8 +372,8 @@ public class AttributesPage extends EditorPageBase {
         String currentKey = CurioMark.isMarked(session.working())
                 ? "gui.battlecorrection.editor.attr.current_marked"
                 : "gui.battlecorrection.editor.attr.current";
-        label(g, Component.translatable(currentKey, entries.size()), x, y);
-        label(g, Component.translatable("gui.battlecorrection.editor.attr.all"), rightX, y);
+        label(g, Component.translatable(currentKey, entries.size()), x, y, rightX - COLUMN_GAP - x);
+        label(g, Component.translatable("gui.battlecorrection.editor.attr.all"), rightX, y, x + width - rightX);
 
         EditorTheme.divider(g, x, formTop - 2, width);
         int row1 = formTop + 2 + (BOX_HEIGHT - 8) / 2;

@@ -230,6 +230,17 @@ public abstract class EditorPageBase {
     }
 
     /**
+     * 画一行小标题，超出给定宽度时截断并补省略号（英文标题在窄屏下会越过栏宽）
+     */
+    protected void label(@Nonnull GuiGraphics g, @Nonnull Component text, int x, int y, int maxWidth) {
+        String plain = text.getString();
+        if (font.width(plain) > maxWidth) {
+            plain = font.plainSubstrByWidth(plain, Math.max(0, maxWidth - font.width("…"))) + "…";
+        }
+        g.drawString(font, plain, x, y, EditorTheme.TEXT_MUTED, false);
+    }
+
+    /**
      * 画一段会自动换行的说明文字
      *
      * @param g        画布

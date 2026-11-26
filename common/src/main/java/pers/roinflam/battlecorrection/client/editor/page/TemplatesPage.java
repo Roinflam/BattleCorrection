@@ -160,7 +160,7 @@ public class TemplatesPage extends EditorPageBase {
             int toggleX = rightX + (i % 2) * (halfWidth + 4);
             int toggleY = cursorY + (i / 2) * (FlatToggle.HEIGHT + ROW_GAP);
             add(new FlatToggle(toggleX, toggleY, part.label(), selectedParts.get(part),
-                    value -> selectedParts.put(part, value)));
+                    value -> selectedParts.put(part, value)).maxWidth(halfWidth));
         }
         cursorY += ((parts.length + 1) / 2) * (FlatToggle.HEIGHT + ROW_GAP) + 4;
 
@@ -180,9 +180,9 @@ public class TemplatesPage extends EditorPageBase {
 
     @Override
     public void render(@Nonnull GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        label(g, Component.translatable("gui.battlecorrection.editor.templates.list"), x, y);
-        label(g, Component.translatable("gui.battlecorrection.editor.templates.save_section"), rightX, y);
-        label(g, Component.translatable("gui.battlecorrection.editor.templates.apply_section"), rightX, applyLabelY);
+        label(g, Component.translatable("gui.battlecorrection.editor.templates.list"), x, y, rightX - COLUMN_GAP - x);
+        label(g, Component.translatable("gui.battlecorrection.editor.templates.save_section"), rightX, y, x + width - rightX);
+        label(g, Component.translatable("gui.battlecorrection.editor.templates.apply_section"), rightX, applyLabelY, x + width - rightX);
         EditorTheme.divider(g, rightX, applyLabelY - 4, width - (rightX - x));
         int statusWidth = font.width(status);
         if (statusWidth > 0) {
