@@ -211,6 +211,7 @@
   "key.category.battlecorrection": "Battle Correction",
   "key.battlecorrection.item_editor": "Open Item Editor",
   "message.battlecorrection.editor.disabled": "The item editor is disabled in the config",
+  "message.battlecorrection.editor.server_missing": "The item editor is unavailable because Battle Correction is not installed on this server",
   "message.battlecorrection.editor.no_permission": "Only operators in creative mode can use the item editor",
   "message.battlecorrection.editor.no_target": "Nothing to edit: hold an item in your main hand, look at an entity / a block with a block entity with an empty hand, or point at an item in your inventory",
   "message.battlecorrection.editor.creative_list": "Items in the creative item list can't be edited directly, move it into your inventory first",
