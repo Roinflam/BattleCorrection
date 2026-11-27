@@ -48,18 +48,23 @@ public final class FabricHandshake {
             }
             sender.sendPacket(CHANNEL, currentProtocol());
         });
-        ServerLoginNetworking.registerGlobalReceiver(CHANNEL,
-                (server, handler, understood, buf, synchronizer, responseSender) -> onReply(handler, understood, buf));
+        ServerLoginNetworking.registerGlobalReceiver(CHANNEL, (server, handler, understood, buf, synchronizer, responseSender) -> {
+            Component reason = check(handler, understood, buf);
+            if (reason != null) {
+                // 在网络线程上直接断开，断开包还没发出去连接就关了，客户端只看到「连接中断」；
+                // 放到服务端线程断开，并让登录等这一步做完
+                synchronizer.waitFor(server.submit(() -> handler.disconnect(reason)));
+            }
+        });
     }
 
-    /** 在网络线程上执行，只读回包、不碰服务器状态。 */
-    private static void onReply(ServerLoginPacketListenerImpl handler, boolean understood, FriendlyByteBuf buf) {
+    /** 在网络线程上执行，只读回包、不碰服务器状态；返回 null 表示放行，否则是断开的原因。 */
+    private static Component check(ServerLoginPacketListenerImpl handler, boolean understood, FriendlyByteBuf buf) {
         if (!understood) {
             LogUtil.info("拒绝连接：" + handler.getUserName() + " 的客户端没有安装战斗修正");
-            handler.disconnect(Component.literal(
+            return Component.literal(
                     "此服务器需要安装战斗修正（BattleCorrection）模组，请安装与服务器相同的版本后重新连接。\n"
-                            + "This server requires the BattleCorrection mod. Install the same version as the server and reconnect."));
-            return;
+                            + "This server requires the BattleCorrection mod. Install the same version as the server and reconnect.");
         }
         String client;
         try {
@@ -68,13 +73,13 @@ public final class FabricHandshake {
             client = "?";
         }
         if (PROTOCOL.equals(client)) {
-            return;
+            return null;
         }
         LogUtil.info("拒绝连接：" + handler.getUserName() + " 的战斗修正网络协议为 " + client + "，服务器为 " + PROTOCOL);
-        handler.disconnect(Component.literal(
+        return Component.literal(
                 "战斗修正（BattleCorrection）的版本与服务器不一致，请安装与服务器相同的版本。"
                         + "（网络协议：客户端 " + client + "，服务器 " + PROTOCOL + "）\n"
                         + "BattleCorrection version mismatch. Install the same version as the server. "
-                        + "(network protocol: client " + client + ", server " + PROTOCOL + ")"));
+                        + "(network protocol: client " + client + ", server " + PROTOCOL + ")");
     }
 }
