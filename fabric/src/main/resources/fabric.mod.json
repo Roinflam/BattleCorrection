@@ -3,8 +3,14 @@
   "id": "${mod_id}",
   "version": "${version}",
   "name": "${mod_name}",
-  "description": "RPG combat enhancements: custom attributes, global combat multipliers and an item editor.",
+  "description": "RPG combat enhancements: custom attributes, global combat multipliers and an item editor. Two libraries are bundled unmodified as separate jar-in-jar files. Forge Config API Port by Fuzss reads the config files. It is licensed under MPL-2.0, its classes taken from Forge are licensed under LGPL-2.1-only, and the Night Config library it includes, by TheElectronWill, is licensed under LGPL-3.0. Source: https://github.com/Fuzss/forgeconfigapiport. Cloth Config API by shedaniel provides the config screen and is licensed under LGPL-3.0. Source: https://github.com/shedaniel/cloth-config. / 战斗修正：自定义战斗属性、全局战斗数值调整与物品编辑器。本模组内嵌以下两个库，均未作修改，以独立 jar-in-jar 形式提供。Forge Config API Port 由 Fuzss 编写，用于读取配置文件，采用 MPL-2.0 许可，其中取自 Forge 的类采用 LGPL-2.1-only 许可，其附带的 Night Config 由 TheElectronWill 编写，采用 LGPL-3.0 许可。源码：https://github.com/Fuzss/forgeconfigapiport 。Cloth Config API 由 shedaniel 编写，用于配置界面，采用 LGPL-3.0 许可。源码：https://github.com/shedaniel/cloth-config 。",
   "authors": ["${mod_author}"],
+  "contributors": ["建议重开"],
+  "contact": {
+    "homepage": "https://modrinth.com/mod/battlecorrection",
+    "sources": "https://github.com/Roinflam/BattleCorrection",
+    "issues": "https://github.com/Roinflam/BattleCorrection/issues"
+  },
   "license": "${mod_license}",
   "icon": "logo.png",
   "environment": "*",

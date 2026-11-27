@@ -8,14 +8,15 @@
 [![Modrinth Downloads](https://img.shields.io/modrinth/dt/battlecorrection?style=for-the-badge&logo=modrinth&label=Modrinth)](https://modrinth.com/mod/battlecorrection)
 [![MC Version](https://img.shields.io/badge/Minecraft-1.20.1-brightgreen?style=for-the-badge&logo=minecraft)](https://minecraft.net)
 [![Forge](https://img.shields.io/badge/Forge-47.x-orange?style=for-the-badge)](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html)
+[![Fabric](https://img.shields.io/badge/Fabric-0.16.14+-dbd0b4?style=for-the-badge)](https://fabricmc.net/)
 [![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey?style=for-the-badge)](LICENSE)
 
 [![GitHub](https://img.shields.io/badge/GitHub-Roinflam-181717?style=for-the-badge&logo=github)](https://github.com/Roinflam)
 [![Bilibili](https://img.shields.io/badge/Bilibili-@Roinflam-00A1D6?style=for-the-badge&logo=bilibili)](https://space.bilibili.com/285030707/)
 
-This is the **1.20.1** branch. The other Minecraft versions are on the [`1.21.1`](https://github.com/Roinflam/BattleCorrection/tree/1.21.1) (NeoForge) and [`1.12.2`](https://github.com/Roinflam/BattleCorrection/tree/1.12.2) branches.
+This is the **1.20.1** branch, with the Forge and Fabric versions. The other Minecraft versions are on the [`1.21.1`](https://github.com/Roinflam/BattleCorrection/tree/1.21.1) (NeoForge) and [`1.12.2`](https://github.com/Roinflam/BattleCorrection/tree/1.12.2) branches.
 
-本分支是 **1.20.1** 版，其他 Minecraft 版本在 [`1.21.1`](https://github.com/Roinflam/BattleCorrection/tree/1.21.1)（NeoForge）、[`1.12.2`](https://github.com/Roinflam/BattleCorrection/tree/1.12.2) 分支。
+本分支是 **1.20.1** 版（Forge 和 Fabric），其他 Minecraft 版本在 [`1.21.1`](https://github.com/Roinflam/BattleCorrection/tree/1.21.1)（NeoForge）、[`1.12.2`](https://github.com/Roinflam/BattleCorrection/tree/1.12.2) 分支。
 
 </div>
 
@@ -28,17 +29,18 @@ BattleCorrection (BC) is for people who build RPG maps, modpacks and servers and
 
 - 15 attributes that work on players and mobs alike: critical hits with overflow, two kinds of lifesteal, dodge chance, flat damage reduction, magic, arrow and projectile damage, bow and use speed, jump height.
 - Global settings for PVP, damage dealt and taken by players per damage type, environmental damage, invulnerability frames, attack cooldown, mob health and hunger.
-- Any single item can become a Curios accessory, with attributes that only count while it is worn.
+- Any single item can become an accessory (Curios on Forge, Trinkets on Fabric), with attributes that only count while it is worn.
 - An item editor for operators: coloured names and gradients, lore, enchantments, attributes, an NBT tree, an SNBT text editor and templates. It also edits entity and block entity NBT.
+- Damage tracing (Forge only): every step of a hit, in the order the game applies it, with the mod behind each change.
 
 ### Installation
 
-1. Install [Minecraft Forge](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) 47.x for 1.20.1 (Java 17).
-2. Download the 1.20.1 version of BattleCorrection from [CurseForge](https://www.curseforge.com/minecraft/mc-mods/battlecorrection) or [Modrinth](https://modrinth.com/mod/battlecorrection).
+1. Install [Minecraft Forge](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) 47.x for 1.20.1, or [Fabric Loader](https://fabricmc.net/use/) 0.16.14 or newer with [Fabric API](https://modrinth.com/mod/fabric-api). Java 17 is required.
+2. Download the 1.20.1 version of BattleCorrection for that loader from [CurseForge](https://www.curseforge.com/minecraft/mc-mods/battlecorrection) or [Modrinth](https://modrinth.com/mod/battlecorrection).
 3. Put the jar into the `mods` folder of **both the client and the server**, same version on both sides.
-4. Optional: [Curios API](https://www.curseforge.com/minecraft/mc-mods/curios) 5.14.1 or newer for the accessory features.
+4. Optional: [Curios API](https://www.curseforge.com/minecraft/mc-mods/curios) 5.14.1 or newer on Forge, or [Trinkets](https://modrinth.com/mod/trinkets) on Fabric, for the accessory features. On Fabric, [Mod Menu](https://modrinth.com/mod/modmenu) opens the config screen.
 
-Cloth Config API, used for the config screen, is already inside the jar, so you don't need to download it.
+Cloth Config API, used for the config screen, is already inside the jar, and so is Forge Config API Port on Fabric, so neither needs to be downloaded.
 
 ### Item editor
 
@@ -66,15 +68,15 @@ The item's enchantments are on the left, each next to its vanilla maximum level:
 
 ![Item editor, Enchantments page](https://cdn.modrinth.com/data/cached_images/eaa78f8d886fd72e26297794b4e0a9be82863718.png)
 
-Attributes work the same way: every registered attribute, vanilla or from any mod, in one searchable list, with a description on hover. Set the amount, operation and slot; typing `20%` switches to a percentage. Choosing a Curios slot as the slot also lets the item be worn there.
+Attributes work the same way: every registered attribute, vanilla or from any mod, in one searchable list, with a description on hover. Set the amount, operation and slot; typing `20%` switches to a percentage. Choosing an accessory slot as the slot also lets the item be worn there.
 
 ![Item editor, Attributes page](https://cdn.modrinth.com/data/cached_images/aa5211549f92643a17dc6fa3be16576a024f5204.png)
 
 #### Tags and slots
 
-The Tags page sets Unbreakable, enchantment glint, hide flags, damage, anvil repair cost, count (1 to 127) and, on 1.20.1, CustomModelData. The Curios page is covered under Accessory marks below.
+The Tags page sets Unbreakable, enchantment glint, hide flags, damage, anvil repair cost, count (1 to 127) and, on 1.20.1, CustomModelData. The Accessories page is covered under Accessory marks below.
 
-My Slots (1.20.1) is for testing accessories and changes your own Curios slots. It lists every slot type you have with its count: change a count (0 removes that type), or type an id to add a slot, even one no mod has registered (it just has no icon). Curios only gives slots to players who already have at least one slot type, so with none this page cannot change anything. For testing, `devCurioSlots = true` gives every player one of each of Curios' ten built-in slots; keep it off in normal play.
+My Slots (1.20.1) is for testing accessories and changes your own accessory slots. It lists every slot type you have with its count: change a count (0 removes that type), or type an id to add a slot, even one no mod has registered (it just has no icon). Curios only gives slots to players who already have at least one slot type, so with none this page cannot change anything. For testing, `devCurioSlots = true` gives every player one of each of Curios' ten built-in slots; keep it off in normal play.
 
 ![Item editor, My Slots page](https://cdn.modrinth.com/data/cached_images/0b65dd55625334b182021811fca99da3ae33d410.png)
 
@@ -170,9 +172,9 @@ Global settings. At their defaults they leave vanilla combat unchanged.
 
 *The in-game config screen (Mods → BattleCorrection → Config).*
 
-### Curios marks
+### Accessory marks
 
-With Curios installed, an operator can mark one single item so it fits chosen curio slots: a sword worn as a charm, a helmet worn as a ring. The mark is stored in the item's NBT (`BattleCorrectionCurioSlots`, `BattleCorrectionCurioModifiers`), so copies and trades keep it.
+With Curios installed (Trinkets on Fabric, see Fabric version below), an operator can mark one single item so it fits chosen curio slots: a sword worn as a charm, a helmet worn as a ring. The mark is stored in the item's NBT (`BattleCorrectionCurioSlots`, `BattleCorrectionCurioModifiers`), so copies and trades keep it.
 
 - A marked item is curio-only. Its own attributes (armor, attack damage, `AttributeModifiers`, bonuses from other mods) apply only in the curio slot, and marked armor can no longer be worn in armor slots.
 - Extra attributes that count only while worn can be attached, optionally for one slot type. Curios' own `CurioAttributeModifiers` tag is never touched.
@@ -207,44 +209,90 @@ Ten staffs for map makers and testing. They have no recipes and come only from t
 
 </details>
 
+### Damage tracing (Forge only)
+
+`/battlecorrection damage` shows how each hit was calculated. While tracing is on, a panel at the side of the screen lists the latest hits with their starting and final damage. `/battlecorrection damage open`, or a key bound to Open Damage Trace, opens the full breakdown.
+
+The breakdown lists every step in the order the game applies it: attack damage, charge, enchantments, this mod's attributes and multipliers, armor, effects, protection and the changes made by other mods, each with the mod that made it. Hovering over a step shows the vanilla formula or the modifier behind it. Chained damage, such as thorns or a hit that causes further hits, is listed as nested levels under the attack that started it.
+
+- `/battlecorrection damage` turns tracing on or off, and `on [minutes]` and `off` set it directly. Tracing turns itself off after `damageTraceMaxMinutes` (10 by default).
+- `/battlecorrection damage watch <player> [minutes]` tracks another player's damage.
+- Every player can use these commands by default; `damageTraceOpOnly = true` limits them to operators.
+- Mod names come from `damageTraceModNames` (entries in the form `modid=Name`), then from the bracketed name at the start of the jar file name, then from the name the mod declares.
+- The position of the panel, its number of lines and whether it keeps only the latest attack are set in `config/battlecorrection-client.toml`.
+- The Fabric version does not have damage tracing.
+
 ### Commands and keys
 
 | Command or key | What it does |
 |---|---|
 | `/battlecorrection edit` | Opens the editor on the held item; add `snbt` or `nbt` to open that page |
-| `/battlecorrection curio add <slot>` | Lets the held item go into a Curios slot type (`any` = every slot); `remove <slot>`, `clear` and `list` manage the marks |
+| `/battlecorrection curio add <slot>` | Lets the held item go into an accessory slot type (`any` = every slot); `remove <slot>`, `clear` and `list` manage the marks |
 | `/battlecorrection curio attr add <attribute> <amount> [add, multiply_base or multiply_total] [slot]` | Attaches an attribute that counts only while worn; `attr remove <attribute> [slot]` and `attr clear` remove them |
 | `I` / `O` / `P` | Open the editor / SNBT page / NBT tree; with a container open they act on the slot under the mouse |
+| `/battlecorrection damage` | Turns damage tracing on or off (Forge only); `on`, `off`, `open` and `watch` are described under Damage tracing |
 
-All commands need permission level 2; `edit` also needs creative mode, and the `curio` commands exist only when Curios is installed. The keys can be changed under Options → Controls → Key Binds → Battle Correction. `P` is also vanilla's default Social Interactions Screen key, and on a server that screen opens first, so rebind one of the two.
+All commands except `damage` need permission level 2; `edit` also needs creative mode, and the `curio` commands exist only when Curios or Trinkets is installed. The keys can be changed under Options → Controls → Key Binds → Battle Correction. `P` is also vanilla's default Social Interactions Screen key, and on a server that screen opens first, so rebind one of the two.
 
 ### Configuration
 
 | File | Contents |
 |---|---|
-| `config/battlecorrection-battle.toml` | PVP, combat mechanics, player damage multipliers, environmental damage, mob health, hunger, third-party magic recognition |
-| `config/battlecorrection-attribute.toml` | Global values of the 15 attributes, lifesteal option, Curios marks, item editor |
+| `config/battlecorrection-battle.toml` | PVP, combat mechanics, player damage multipliers, environmental damage, mob health, hunger, third-party magic recognition, damage tracing |
+| `config/battlecorrection-attribute.toml` | Global values of the 15 attributes, lifesteal option, accessory marks, item editor |
+| `config/battlecorrection-client.toml` | Damage tracing panel (Forge only, client side) |
 
-Most options are also in the in-game screen (Mods → BattleCorrection → Config). `curioNbtAttributes`, `itemEditorEnabled` and `itemEditorMaxNbtKb` (default 1024 KB, range 16 to 8192) are only in the file. Both files are common configs that every side reads from its own folder; Bow Draw Speed and Item Use Speed are read on the client as well, so keep those two values the same in the client and server files.
+Most options are also in the in-game screen (Mods → BattleCorrection → Config; on Fabric, open it from Mod Menu). `curioNbtAttributes`, `itemEditorEnabled` and `itemEditorMaxNbtKb` (default 1024 KB, range 16 to 8192) are only in the file. The first two are common configs that every side reads from its own folder; Bow Draw Speed and Item Use Speed are read on the client as well, so keep those two values the same in the client and server files.
 
 Most changes apply as soon as they are saved. `attackCooldown` and `extraMaxHealth` apply when an entity joins the world again, and `curioNbtAttributes` when the item is put on again.
 
+### Fabric version
+
+The Fabric version has the same attributes, combat settings, accessory marks, item editor and staffs as the Forge version. The config files have the same names and options, apart from the damage tracing options, so they can be copied between the two.
+
+- Required: [Fabric API](https://modrinth.com/mod/fabric-api) 0.92.6 or newer.
+- Bundled: Forge Config API Port and Cloth Config API, so neither needs to be installed.
+- Optional: [Mod Menu](https://modrinth.com/mod/modmenu) to open the config screen in game, and [Trinkets](https://modrinth.com/mod/trinkets) for accessory marks.
+
+Differences from the Forge version:
+
+- There is no damage tracing.
+- Accessory marks use Trinkets instead of Curios. Slot ids take the form `group/slot`, such as `hand/ring`, and have to be quoted in commands: `/battlecorrection curio add "hand/ring"`. Slot ids differ between the two loaders, so a mark made on Forge has no effect on Fabric, and the other way round.
+- Trinkets does not assign any slots to players by itself. Slots come from other mods or from a data pack (example below), and the My Slots page can only change the count of slot types a player already has. Trinkets has no cosmetic slots.
+- Lowering a count on the My Slots page returns the extra items to the inventory, or drops them at the player's feet when the inventory is full.
+- Tooltips of marked items use Trinkets' own format.
+- The config screen opens from Mod Menu.
+- A client with the mod can join a server without it, and the mod stays inactive for that session. On Forge, such a client cannot join.
+
+To give every player one ring slot and one necklace slot, save the following as `data/trinkets/entities/players.json` in a data pack and run `/reload`:
+
+```json
+{
+  "entities": ["player"],
+  "slots": ["hand/ring", "chest/necklace"]
+}
+```
+
+Slot types defined by Trinkets: head/face, head/hat, chest/necklace, chest/back, chest/cape, legs/belt, feet/aglet, feet/shoes, hand/glove, hand/ring, offhand/glove, offhand/ring.
+
+Known limitation: to attach extra attributes, the Fabric version wraps the object that `TrinketsApi.getTrinket` returns. A mod that checks that object with `instanceof` or compares it with `TrinketsApi.getDefaultTrinket()` will not recognise it. Trinkets itself does not do this; please report any mod that is affected.
+
 ### Requirements
 
-| Component | Version |
-|---|---|
-| Minecraft | 1.20.1 |
-| Forge | 47.x |
-| Java | 17 |
-| Required mods | None (Cloth Config API is bundled) |
-| Optional | Curios API 5.14.1 or newer |
-| Sides | Client and server, same version |
+| Component | Forge | Fabric |
+|---|---|---|
+| Minecraft | 1.20.1 | 1.20.1 |
+| Loader | Forge 47.x | Fabric Loader 0.16.14 or newer |
+| Java | 17 | 17 |
+| Required mods | None (Cloth Config API is bundled) | Fabric API 0.92.6 or newer (Forge Config API Port and Cloth Config API are bundled) |
+| Optional | Curios API 5.14.1 or newer | Trinkets 3.7.2 or newer, Mod Menu |
+| Sides | Client and server, same version | Client and server, same version |
 
 ### Compatibility
 
-- Combat changes run on Forge's damage and healing events, so they also apply to weapons and damage from other mods.
-- Curios API is optional; without it the curio features stay off. If it is installed, it must be 5.14.1 or newer, otherwise the game will not start.
-- Cloth Config API is bundled with Jar-in-Jar.
+- Combat changes run on Forge's damage and healing events, so they also apply to weapons and damage from other mods. The Fabric version hooks the same points itself, with the same result.
+- Curios API is optional; without it the curio features stay off. If it is installed, it must be 5.14.1 or newer, otherwise the game will not start. Trinkets is optional on Fabric in the same way.
+- Cloth Config API is bundled with Jar-in-Jar, and on Fabric so is Forge Config API Port.
 - The magic mods listed under Combat tuning are only defaults in `magicDamageNamespaces`; any mod namespace can be added.
 
 ### FAQ
@@ -305,7 +353,7 @@ Licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4
 - ❌ No commercial use
 - ⚠️ Redistributed or modified versions must credit the original author (Roinflam), state what was changed, and use the same license
 
-The 1.20.1 jar bundles [Cloth Config API](https://github.com/shedaniel/cloth-config) through Jar-in-Jar. It is included unmodified and stays under its own license, LGPL-3.0, whose text ships with it inside the jar.
+The Forge and Fabric jars bundle [Cloth Config API](https://github.com/shedaniel/cloth-config) through Jar-in-Jar, and the Fabric jar also bundles [Forge Config API Port](https://github.com/Fuzss/forgeconfigapiport). Both are included unmodified and stay under their own licenses, whose texts ship with them inside the jar: LGPL-3.0 for Cloth Config API, and MPL-2.0 for Forge Config API Port, whose classes taken from Forge are under LGPL-2.1 and whose bundled Night Config library is under LGPL-3.0.
 
 ### Credits
 
@@ -321,21 +369,22 @@ The 1.20.1 jar bundles [Cloth Config API](https://github.com/shedaniel/cloth-con
 
 ### 关于模组
 
-战斗修正（BattleCorrection，简称 BC）为 Minecraft 1.20.1 Forge 加入 15 种战斗属性、全局战斗数值调整，以及一套完整的游戏内物品和 NBT 编辑器，面向自己定数值的 RPG 地图、整合包和服务器作者。
+战斗修正（BattleCorrection，简称 BC）为 Minecraft 1.20.1 Forge 和 Fabric 加入 15 种战斗属性、全局战斗数值调整，以及一套完整的游戏内物品和 NBT 编辑器，面向自己定数值的 RPG 地图、整合包和服务器作者。
 
 - 15 种属性对玩家和怪物都有效：带溢出的暴击、两种吸血、闪避几率、固定减伤、魔法 / 箭矢 / 弹射物伤害、拉弓和使用速度、跳跃高度。
 - 全局设置：PVP、玩家按伤害类型造成和承受的伤害、环境伤害、无敌时间、攻击冷却、生物生命值和饥饿。
-- 任意一件物品都能变成 Curios 饰品，并带上只在佩戴时生效的属性。
+- 任意一件物品都能变成饰品（Forge 版用 Curios，Fabric 版用 Trinkets），并带上只在佩戴时生效的属性。
 - 管理员用的物品编辑器：彩色名字和渐变、Lore、附魔、属性、NBT 树、SNBT 文本编辑和模板，还能编辑实体和方块实体的 NBT。
+- 伤害追踪（仅 Forge 版）：按游戏实际执行的顺序列出一次伤害的每一步，并注明每处修改来自哪个模组。
 
 ### 安装方法
 
-1. 安装 1.20.1 的 [Minecraft Forge](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) 47.x（Java 17）。
-2. 从 [CurseForge](https://www.curseforge.com/minecraft/mc-mods/battlecorrection) 或 [Modrinth](https://modrinth.com/mod/battlecorrection) 下载战斗修正的 1.20.1 版。
+1. 安装 1.20.1 的 [Minecraft Forge](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) 47.x，或 [Fabric Loader](https://fabricmc.net/use/) 0.16.14 及以上和 [Fabric API](https://modrinth.com/mod/fabric-api)，需要 Java 17。
+2. 从 [CurseForge](https://www.curseforge.com/minecraft/mc-mods/battlecorrection) 或 [Modrinth](https://modrinth.com/mod/battlecorrection) 下载战斗修正对应加载器的 1.20.1 版。
 3. 把 jar 放进**客户端和服务端**的 `mods` 文件夹，两端版本要一致。
-4. 可选：[Curios API](https://www.curseforge.com/minecraft/mc-mods/curios) 5.14.1 及以上，用于饰品栏功能。
+4. 可选：Forge 版装 [Curios API](https://www.curseforge.com/minecraft/mc-mods/curios) 5.14.1 及以上，Fabric 版装 [Trinkets](https://modrinth.com/mod/trinkets)，用于饰品栏功能；Fabric 版装 [Mod Menu](https://modrinth.com/mod/modmenu) 后可在游戏内打开配置界面。
 
-配置界面用的 Cloth Config API 已经在 jar 里，不用另外下载。
+配置界面用的 Cloth Config API 已经在 jar 里，Fabric 版还内置了 Forge Config API Port，都不用另外下载。
 
 ### 物品编辑器
 
@@ -402,7 +451,7 @@ The 1.20.1 jar bundles [Cloth Config API](https://github.com/shedaniel/cloth-con
 
 ### 饰品栏标记
 
-装了 Curios 时，管理员可以给某一件物品打上标记，让它能放进指定的饰品栏，比如把剑当护符戴、把头盔当戒指戴。标记写在物品自己的 NBT 里（`BattleCorrectionCurioSlots`、`BattleCorrectionCurioModifiers`），复制、交易都会带着。
+装了 Curios（Fabric 版为 Trinkets，见下文「Fabric 版」）时，管理员可以给某一件物品打上标记，让它能放进指定的饰品栏，比如把剑当护符戴、把头盔当戒指戴。标记写在物品自己的 NBT 里（`BattleCorrectionCurioSlots`、`BattleCorrectionCurioModifiers`），复制、交易都会带着。
 
 - 打过标记的物品只当饰品用：它自己的属性（盔甲值、攻击伤害、`AttributeModifiers`、其他模组加的属性）只在饰品栏里生效，标记过的防具也不能再穿进盔甲栏。
 - 可以附加只在佩戴时生效的属性，并可限定某一种饰品栏；不会改动 Curios 自己的 `CurioAttributeModifiers` 标签。
@@ -433,44 +482,90 @@ The 1.20.1 jar bundles [Cloth Config API](https://github.com/shedaniel/cloth-con
 
 </details>
 
+### 伤害追踪（仅 Forge 版）
+
+`/battlecorrection damage` 用于查看每一次伤害的计算过程。开启后，屏幕侧边的面板列出最近几次伤害的初始值和最终值。输入 `/battlecorrection damage open`，或在按键设置中为「打开伤害流水」绑定按键，可以打开完整的伤害流水。
+
+伤害流水按游戏实际执行的顺序逐步列出：攻击力、蓄力、附魔、本模组的属性和倍率、护甲、状态效果、保护附魔以及其他模组所做的修改，每一步都注明由哪个模组造成。鼠标悬停在某一步上，可以查看对应的原版公式或属性修饰符。连锁伤害（例如荆棘反伤、一次攻击引发的后续伤害）按层级列在引发它的攻击下面。
+
+- `/battlecorrection damage` 开启或关闭追踪，`on [分钟]`、`off` 直接开启或关闭；到达 `damageTraceMaxMinutes`（默认 10 分钟）后自动关闭。
+- `/battlecorrection damage watch <玩家> [分钟]` 追踪其他玩家的伤害。
+- 默认所有玩家都能使用，`damageTraceOpOnly` 设为 `true` 后只允许 OP 使用。
+- 流水中的模组名依次取配置 `damageTraceModNames`（每项写成 `modid=名称`）、jar 文件名开头方括号内的名称、模组自身声明的名称。
+- 面板的位置、行数以及是否只显示最近一次攻击，在 `config/battlecorrection-client.toml` 中设置。
+- Fabric 版没有伤害追踪。
+
 ### 命令和按键
 
 | 命令或按键 | 作用 |
 |---|---|
 | `/battlecorrection edit` | 编辑手上的物品；后面加 `snbt` 或 `nbt` 直接打开对应页 |
-| `/battlecorrection curio add <饰品栏>` | 让手上的物品能放进某种 Curios 饰品栏（`any` = 所有）；`remove <饰品栏>`、`clear`、`list` 管理标记 |
+| `/battlecorrection curio add <饰品栏>` | 让手上的物品能放进某种饰品栏（`any` = 所有）；`remove <饰品栏>`、`clear`、`list` 管理标记 |
 | `/battlecorrection curio attr add <属性> <数值> [add / multiply_base / multiply_total] [饰品栏]` | 附加只在佩戴时生效的属性；`attr remove <属性> [饰品栏]` 和 `attr clear` 移除 |
 | `I` / `O` / `P` | 打开编辑器 / SNBT 页 / NBT 树；打开容器时编辑鼠标指着的那一格 |
+| `/battlecorrection damage` | 开启或关闭伤害追踪（仅 Forge 版）；`on`、`off`、`open`、`watch` 的用法见「伤害追踪」 |
 
-所有命令都需要 2 级权限，`edit` 还需要创造模式，`curio` 命令只在装了 Curios 时才有。按键可在「选项 → 按键控制 → 按键绑定」的「战斗修正」分类里修改。`P` 和原版「社交屏幕」的默认键相同，在服务器上按 P 会先打开社交屏幕，需要改掉其中一个。
+除 `damage` 外，所有命令都需要 2 级权限，`edit` 还需要创造模式，`curio` 命令只在装了 Curios 或 Trinkets 时才有。按键可在「选项 → 按键控制 → 按键绑定」的「战斗修正」分类里修改。`P` 和原版「社交屏幕」的默认键相同，在服务器上按 P 会先打开社交屏幕，需要改掉其中一个。
 
 ### 配置
 
 | 文件 | 内容 |
 |---|---|
-| `config/battlecorrection-battle.toml` | PVP、战斗机制、玩家伤害倍率、环境伤害、生物生命值、饥饿、第三方魔法识别 |
+| `config/battlecorrection-battle.toml` | PVP、战斗机制、玩家伤害倍率、环境伤害、生物生命值、饥饿、第三方魔法识别、伤害追踪 |
 | `config/battlecorrection-attribute.toml` | 15 种属性的全局数值、吸血选项、饰品栏标记、物品编辑器 |
+| `config/battlecorrection-client.toml` | 伤害追踪面板（仅 Forge 版，客户端） |
 
-大部分选项也能在游戏内改（模组 → BattleCorrection → 配置）。`curioNbtAttributes`、`itemEditorEnabled`、`itemEditorMaxNbtKb`（默认 1024 KB，范围 16 到 8192）只在文件里。两个文件都是通用配置，每一端读自己文件夹里的那份；拉弓速度倍率和物品使用速度倍率客户端也会读取，客户端和服务端的文件里这两项要设成一样。
+大部分选项也能在游戏内改（模组 → BattleCorrection → 配置；Fabric 版从 Mod Menu 打开）。`curioNbtAttributes`、`itemEditorEnabled`、`itemEditorMaxNbtKb`（默认 1024 KB，范围 16 到 8192）只在文件里。前两个文件是通用配置，每一端读自己文件夹里的那份；拉弓速度倍率和物品使用速度倍率客户端也会读取，客户端和服务端的文件里这两项要设成一样。
 
 大部分修改保存后立即生效。`attackCooldown` 和 `extraMaxHealth` 要等实体重新进入世界，`curioNbtAttributes` 要重新戴上物品。
 
+### Fabric 版
+
+Fabric 版的属性、战斗数值调整、饰品栏标记、物品编辑器和权杖与 Forge 版相同。配置文件的文件名和配置项也相同（伤害追踪的配置项除外），可以在两版之间直接复制。
+
+- 前置：[Fabric API](https://modrinth.com/mod/fabric-api) 0.92.6 及以上。
+- 已内置：Forge Config API Port 和 Cloth Config API，不用另装。
+- 可选：[Mod Menu](https://modrinth.com/mod/modmenu)，用于在游戏内打开配置界面；[Trinkets](https://modrinth.com/mod/trinkets)，用于饰品栏标记。
+
+与 Forge 版的区别：
+
+- 没有伤害追踪。
+- 饰品栏标记使用 Trinkets，而不是 Curios。饰品栏 ID 写作「组/饰品栏」，例如 `hand/ring`，在命令中需要加引号：`/battlecorrection curio add "hand/ring"`。两个加载器的饰品栏 ID 不同，Forge 版打的标记在 Fabric 版上不起作用，反之亦然。
+- Trinkets 本身不给玩家分配饰品栏，饰品栏由其他模组或数据包分配（示例见下）。「玩家饰品栏」页只能修改玩家已有的饰品栏类型的格数。Trinkets 没有装饰栏。
+- 在「玩家饰品栏」页减少格数时，多出的物品退回背包，背包已满时掉落在玩家脚下。
+- 标记物品的提示框使用 Trinkets 自己的格式。
+- 配置界面从 Mod Menu 打开。
+- 客户端装有本模组、服务端没有装时可以进入服务器，本模组在这次连接中不生效；Forge 版在这种情况下无法进入。
+
+在数据包中把以下内容存为 `data/trinkets/entities/players.json` 并执行 `/reload`，所有玩家各获得一格戒指栏和项链栏：
+
+```json
+{
+  "entities": ["player"],
+  "slots": ["hand/ring", "chest/necklace"]
+}
+```
+
+Trinkets 定义的饰品栏类型：head/face、head/hat、chest/necklace、chest/back、chest/cape、legs/belt、feet/aglet、feet/shoes、hand/glove、hand/ring、offhand/glove、offhand/ring。
+
+已知限制：为了附加属性，Fabric 版会把 `TrinketsApi.getTrinket` 返回的对象包装一层。其他模组如果用 `instanceof` 判断这个对象的类型，或把它和 `TrinketsApi.getDefaultTrinket()` 比较，会认不出包装后的对象。Trinkets 本身没有这种写法，发现受影响的模组请反馈。
+
 ### 运行需求
 
-| 组件 | 版本 |
-|---|---|
-| Minecraft | 1.20.1 |
-| Forge | 47.x |
-| Java | 17 |
-| 前置模组 | 无（Cloth Config API 已内置） |
-| 可选 | Curios API 5.14.1 及以上 |
-| 安装位置 | 客户端和服务端，版本一致 |
+| 组件 | Forge 版 | Fabric 版 |
+|---|---|---|
+| Minecraft | 1.20.1 | 1.20.1 |
+| 加载器 | Forge 47.x | Fabric Loader 0.16.14 及以上 |
+| Java | 17 | 17 |
+| 前置模组 | 无（Cloth Config API 已内置） | Fabric API 0.92.6 及以上（Forge Config API Port 和 Cloth Config API 已内置） |
+| 可选 | Curios API 5.14.1 及以上 | Trinkets 3.7.2 及以上、Mod Menu |
+| 安装位置 | 客户端和服务端，版本一致 | 客户端和服务端，版本一致 |
 
 ### 兼容性
 
-- 战斗数值都通过 Forge 的伤害和治疗事件处理，其他模组的武器和伤害同样适用。
-- Curios API 是可选的，没装时只是没有饰品栏相关功能；装了的话版本要在 5.14.1 及以上，否则游戏无法启动。
-- Cloth Config API 以 Jar-in-Jar 方式内置。
+- 战斗数值都通过 Forge 的伤害和治疗事件处理，其他模组的武器和伤害同样适用。Fabric 版由本模组自己接入相同的位置，效果一致。
+- Curios API 是可选的，没装时只是没有饰品栏相关功能；装了的话版本要在 5.14.1 及以上，否则游戏无法启动。Fabric 版的 Trinkets 同样是可选的。
+- Cloth Config API 以 Jar-in-Jar 方式内置，Fabric 版的 Forge Config API Port 也是。
 - 战斗数值调整里列出的魔法模组只是 `magicDamageNamespaces` 的默认值，任何模组的命名空间都可以加进去。
 
 ### 常见问题
@@ -531,7 +626,7 @@ The 1.20.1 jar bundles [Cloth Config API](https://github.com/shedaniel/cloth-con
 - ❌ 不得用于商业用途
 - ⚠️ 转载或发布修改版必须署原作者（Roinflam）、注明改动，并沿用同一协议
 
-1.20.1 的 jar 通过 Jar-in-Jar 内置了 [Cloth Config API](https://github.com/shedaniel/cloth-config)，未做任何修改，仍按它自己的 LGPL-3.0 协议授权，协议全文随它一起放在 jar 里。
+Forge 版和 Fabric 版的 jar 通过 Jar-in-Jar 内置了 [Cloth Config API](https://github.com/shedaniel/cloth-config)，Fabric 版另外内置了 [Forge Config API Port](https://github.com/Fuzss/forgeconfigapiport)。两者都未做任何修改，仍按各自的协议授权，协议全文随它们一起放在 jar 里：Cloth Config API 为 LGPL-3.0；Forge Config API Port 为 MPL-2.0，其中取自 Forge 的类为 LGPL-2.1，附带的 Night Config 库为 LGPL-3.0。
 
 ### 制作人员
 
