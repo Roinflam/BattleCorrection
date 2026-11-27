@@ -7,7 +7,9 @@
     "access.LivingEntityInvoker"
   ],
   "client": [
-    "client.AbstractContainerScreenAccessor"
+    "client.AbstractContainerScreenAccessor",
+    "client.EffectScreenMixin",
+    "client.GuiEffectsMixin"
   ],
   "server": [
   ],
