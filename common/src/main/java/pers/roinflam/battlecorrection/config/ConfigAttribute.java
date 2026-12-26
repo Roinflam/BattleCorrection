@@ -2,6 +2,8 @@ package pers.roinflam.battlecorrection.config;
 
 import net.minecraftforge.common.ForgeConfigSpec;
 
+import java.util.List;
+
 /**
  * 属性配置类
  * 包含所有RPG属性相关的配置选项
@@ -59,6 +61,8 @@ public class ConfigAttribute {
     }
 
     public static final ForgeConfigSpec.EnumValue<CurioNbtAttributes> CURIO_NBT_ATTRIBUTES;
+
+    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> CURIO_ATTRIBUTE_CAPS;
 
     // 开发测试：给玩家 Curios 自带的 10 种默认饰品栏
     public static final ForgeConfigSpec.BooleanValue DEV_CURIO_SLOTS;
@@ -305,6 +309,19 @@ public class ConfigAttribute {
                         "     标记过的物品始终全部生效。改完要重新戴上或重进才生效"
                 )
                 .defineEnum("curioNbtAttributes", CurioNbtAttributes.ALL);
+
+        CURIO_ATTRIBUTE_CAPS = builder
+                .comment(
+                        "[EN] Per-modifier cap for flat (ADDITION) attribute bonuses applied from curio slots",
+                        "     Format \"attribute_id=cap\", e.g. \"minecraft:generic.attack_damage=10000\"",
+                        "     A single flat bonus above the cap is applied as the cap; percentage bonuses are not affected",
+                        "     Item data is not changed. Empty list = no cap. Takes effect on next equip / relogin",
+                        "[中文] 饰品栏挂到身上的加法属性，单条修饰的上限",
+                        "     格式「属性ID=上限」，例如 \"minecraft:generic.attack_damage=10000\"",
+                        "     单条加值超过上限的按上限生效，百分比加成不受影响",
+                        "     不改物品数据。留空 = 不限制。改完要重新戴上或重进才生效"
+                )
+                .defineList("curioAttributeCaps", List.of(), o -> o instanceof String);
 
         DEV_CURIO_SLOTS = builder
                 .comment(

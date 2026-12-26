@@ -181,6 +181,8 @@ With Curios installed (Trinkets on Fabric, see Fabric version below), an operato
 - Right-click equips a marked item into a free slot; shift-click works in the Curios screen too.
 - The tooltip lists the attributes in one section per slot, in the same style as Curios accessories.
 - For curios without a mark, `curioNbtAttributes` decides which vanilla-format attributes apply while worn: `ALL` (default), `MOD_ONLY` or `OFF`.
+- Modifiers added by BattleCorrection count once per attribute and modifier ID across accessory slots. Renaming a copy does not give it a new ID.
+- `curioAttributeCaps` limits individual positive flat bonuses. For example, `minecraft:generic.attack_damage=10` caps each such attack bonus at 10. The list is empty by default. Percentage bonuses and the original item data are unchanged.
 
 ![Item editor, Curios page](https://cdn.modrinth.com/data/cached_images/1b131b3114fe7bf0fa1994bd70cb27f43b520c6e.png)
 
@@ -217,7 +219,8 @@ The breakdown lists every step in the order the game applies it: attack damage, 
 
 - `/battlecorrection damage` turns tracing on or off, and `on [minutes]` and `off` set it directly. Tracing turns itself off after `damageTraceMaxMinutes` (10 by default).
 - `/battlecorrection damage watch <player> [minutes]` tracks another player's damage.
-- Every player can use these commands by default; `damageTraceOpOnly = true` limits them to operators.
+- Operators with permission level 3 or higher can run `/battlecorrection damage stats start [minutes]` to collect server-wide damage statistics for 60 minutes by default. Use `/battlecorrection damage stats status` to check progress or `/battlecorrection damage stats stop` to finish early. The server writes a JSON report and a text summary to `battlecorrection/damage-stats/`.
+- Personal tracing and `watch` are available to all players by default. With `damageTraceOpOnly = true`, both require permission level 2 or higher. This setting does not change the level 3 requirement for `stats`.
 - Mod names come from `damageTraceModNames` (entries in the form `modid=Name`), then from the bracketed name at the start of the jar file name, then from the name the mod declares.
 - The position of the panel, its number of lines and whether it keeps only the latest attack are set in `config/battlecorrection-client.toml`.
 - The Fabric version does not have damage tracing.
@@ -230,7 +233,8 @@ The breakdown lists every step in the order the game applies it: attack damage, 
 | `/battlecorrection curio add <slot>` | Lets the held item go into an accessory slot type (`any` = every slot); `remove <slot>`, `clear` and `list` manage the marks |
 | `/battlecorrection curio attr add <attribute> <amount> [add, multiply_base or multiply_total] [slot]` | Attaches an attribute that counts only while worn; `attr remove <attribute> [slot]` and `attr clear` remove them |
 | `I` / `O` / `P` | Open the editor / SNBT page / NBT tree; with a container open they act on the slot under the mouse |
-| `/battlecorrection damage` | Turns damage tracing on or off (Forge only); `on`, `off`, `open` and `watch` are described under Damage tracing |
+| `/battlecorrection damage` | Turns damage tracing on or off (Forge only); see Damage tracing for `on`, `off`, `open` and `watch` |
+| `/battlecorrection damage stats` | Server-wide damage statistics (Forge only, permission level 3 or higher). Use `start [minutes]`, `status` or `stop` |
 
 All commands except `damage` need permission level 2; `edit` also needs creative mode, and the `curio` commands exist only when Curios or Trinkets is installed. The keys can be changed under Options → Controls → Key Binds → Battle Correction. `P` is also vanilla's default Social Interactions Screen key, and on a server that screen opens first, so rebind one of the two.
 
@@ -238,11 +242,11 @@ All commands except `damage` need permission level 2; `edit` also needs creative
 
 | File | Contents |
 |---|---|
-| `config/battlecorrection-battle.toml` | PVP, combat mechanics, player damage multipliers, environmental damage, mob health, hunger, third-party magic recognition, damage tracing |
+| `config/battlecorrection-battle.toml` | PVP, combat mechanics, player damage multipliers, environmental damage, mob health, hunger, third-party magic recognition, damage tracing and server-wide damage statistics (both Forge only) |
 | `config/battlecorrection-attribute.toml` | Global values of the 15 attributes, lifesteal option, accessory marks, item editor |
 | `config/battlecorrection-client.toml` | Damage tracing panel (Forge only, client side) |
 
-Most options are also in the in-game screen (Mods → BattleCorrection → Config; on Fabric, open it from Mod Menu). `curioNbtAttributes`, `itemEditorEnabled` and `itemEditorMaxNbtKb` (default 1024 KB, range 16 to 8192) are only in the file. The first two are common configs that every side reads from its own folder; Bow Draw Speed and Item Use Speed are read on the client as well, so keep those two values the same in the client and server files.
+Most options are also in the in-game screen (Mods → BattleCorrection → Config; on Fabric, open it from Mod Menu). `curioNbtAttributes`, `curioAttributeCaps`, `itemEditorEnabled` and `itemEditorMaxNbtKb` (default 1024 KB, range 16 to 8192) are only in the file. The first two are common configs that every side reads from its own folder; Bow Draw Speed and Item Use Speed are read on the client as well, so keep those two values the same in the client and server files.
 
 Most changes apply as soon as they are saved. `attackCooldown` and `extraMaxHealth` apply when an entity joins the world again, and `curioNbtAttributes` when the item is put on again.
 
@@ -458,6 +462,8 @@ The Forge and Fabric jars bundle [Cloth Config API](https://github.com/shedaniel
 - 右键直接戴进空的饰品栏，在 Curios 界面里按住 Shift 点击也行。
 - 提示框按饰品栏分段列出属性，样式和 Curios 饰品一致。
 - 没有标记的饰品上原版格式的属性戴着时哪些生效，由 `curioNbtAttributes` 决定：`ALL`（默认）、`MOD_ONLY` 或 `OFF`。
+- 战斗修正追加的属性按属性名和修饰符 ID 去重。复制品改名后仍使用相同的 ID，佩戴多件时只生效一份。
+- `curioAttributeCaps` 可限制每条固定加成。例如，`minecraft:generic.attack_damage=10` 表示每条固定攻击力加成最多为 10。默认列表为空，不限制加成。负值、百分比加成和物品数据保持不变。
 
 ### 管理权杖和测试用剑
 
@@ -490,7 +496,8 @@ The Forge and Fabric jars bundle [Cloth Config API](https://github.com/shedaniel
 
 - `/battlecorrection damage` 开启或关闭追踪，`on [分钟]`、`off` 直接开启或关闭；到达 `damageTraceMaxMinutes`（默认 10 分钟）后自动关闭。
 - `/battlecorrection damage watch <玩家> [分钟]` 追踪其他玩家的伤害。
-- 默认所有玩家都能使用，`damageTraceOpOnly` 设为 `true` 后只允许 OP 使用。
+- 权限等级达到 3 的管理员可用 `/battlecorrection damage stats start [分钟]` 开始全服统计，默认统计 60 分钟。使用 `/battlecorrection damage stats status` 查看进度，或用 `/battlecorrection damage stats stop` 提前结束。统计结束后，服务端在 `battlecorrection/damage-stats/` 中生成 JSON 报告和文本摘要。
+- 个人追踪和 `watch` 默认向所有玩家开放。将 `damageTraceOpOnly` 设为 `true` 后，这两项需要 2 级及以上权限。全服统计始终需要 3 级及以上权限。
 - 流水中的模组名依次取配置 `damageTraceModNames`（每项写成 `modid=名称`）、jar 文件名开头方括号内的名称、模组自身声明的名称。
 - 面板的位置、行数以及是否只显示最近一次攻击，在 `config/battlecorrection-client.toml` 中设置。
 - Fabric 版没有伤害追踪。
@@ -504,6 +511,7 @@ The Forge and Fabric jars bundle [Cloth Config API](https://github.com/shedaniel
 | `/battlecorrection curio attr add <属性> <数值> [add / multiply_base / multiply_total] [饰品栏]` | 附加只在佩戴时生效的属性；`attr remove <属性> [饰品栏]` 和 `attr clear` 移除 |
 | `I` / `O` / `P` | 打开编辑器 / SNBT 页 / NBT 树；打开容器时编辑鼠标指着的那一格 |
 | `/battlecorrection damage` | 开启或关闭伤害追踪（仅 Forge 版）；`on`、`off`、`open`、`watch` 的用法见「伤害追踪」 |
+| `/battlecorrection damage stats` | 全服伤害统计（仅 Forge 版，需要 3 级及以上权限）。子命令包括 `start [分钟]`、`status` 和 `stop` |
 
 除 `damage` 外，所有命令都需要 2 级权限，`edit` 还需要创造模式，`curio` 命令只在装了 Curios 或 Trinkets 时才有。按键可在「选项 → 按键控制 → 按键绑定」的「战斗修正」分类里修改。`P` 和原版「社交屏幕」的默认键相同，在服务器上按 P 会先打开社交屏幕，需要改掉其中一个。
 
@@ -511,11 +519,11 @@ The Forge and Fabric jars bundle [Cloth Config API](https://github.com/shedaniel
 
 | 文件 | 内容 |
 |---|---|
-| `config/battlecorrection-battle.toml` | PVP、战斗机制、玩家伤害倍率、环境伤害、生物生命值、饥饿、第三方魔法识别、伤害追踪 |
+| `config/battlecorrection-battle.toml` | PVP、战斗机制、玩家伤害倍率、环境伤害、生物生命值、饥饿、第三方魔法识别、伤害追踪和全服伤害统计（后两项仅限 Forge 版） |
 | `config/battlecorrection-attribute.toml` | 15 种属性的全局数值、吸血选项、饰品栏标记、物品编辑器 |
 | `config/battlecorrection-client.toml` | 伤害追踪面板（仅 Forge 版，客户端） |
 
-大部分选项也能在游戏内改（模组 → BattleCorrection → 配置；Fabric 版从 Mod Menu 打开）。`curioNbtAttributes`、`itemEditorEnabled`、`itemEditorMaxNbtKb`（默认 1024 KB，范围 16 到 8192）只在文件里。前两个文件是通用配置，每一端读自己文件夹里的那份；拉弓速度倍率和物品使用速度倍率客户端也会读取，客户端和服务端的文件里这两项要设成一样。
+大部分选项也能在游戏内改（模组 → BattleCorrection → 配置；Fabric 版从 Mod Menu 打开）。`curioNbtAttributes`、`curioAttributeCaps`、`itemEditorEnabled`、`itemEditorMaxNbtKb`（默认 1024 KB，范围 16 到 8192）只在文件里。前两个文件是通用配置，每一端读自己文件夹里的那份；拉弓速度倍率和物品使用速度倍率客户端也会读取，客户端和服务端的文件里这两项要设成一样。
 
 大部分修改保存后立即生效。`attackCooldown` 和 `extraMaxHealth` 要等实体重新进入世界，`curioNbtAttributes` 要重新戴上物品。
 

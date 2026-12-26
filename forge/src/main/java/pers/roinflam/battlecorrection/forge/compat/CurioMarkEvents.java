@@ -6,10 +6,14 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.ItemAttributeModifierEvent;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.eventbus.api.Event;
@@ -17,11 +21,14 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import pers.roinflam.battlecorrection.compat.CurioMark;
 import pers.roinflam.battlecorrection.compat.slots.SlotAttributes;
+import pers.roinflam.battlecorrection.compat.slots.SlotReapply;
 import pers.roinflam.battlecorrection.config.ConfigAttribute;
 import pers.roinflam.battlecorrection.utils.LogUtil;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
 import top.theillusivec4.curios.api.event.CurioAttributeModifierEvent;
+import top.theillusivec4.curios.api.event.CurioChangeEvent;
+import top.theillusivec4.curios.api.event.SlotModifiersUpdatedEvent;
 import top.theillusivec4.curios.api.event.CurioEquipEvent;
 import top.theillusivec4.curios.api.event.CurioUnequipEvent;
 import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
@@ -286,6 +293,75 @@ public final class CurioMarkEvents {
             LogUtil.debug(String.format("右键穿戴饰品 - 玩家: %s, 物品: %s, 饰品栏: %s#%d, 交换: %s",
                     player.getName().getString(), toEquip.getHoverName().getString(),
                     target.context().identifier(), index, target.swap()));
+        }
+    }
+
+    // 缩格直接撤属性，不一定会发 CurioChangeEvent。
+    @SubscribeEvent
+    public static void onSlotCountChanged(SlotModifiersUpdatedEvent event) {
+        SlotReapply.changed(event.getEntity());
+    }
+
+    @SubscribeEvent
+    public static void onCurioChange(@Nonnull CurioChangeEvent evt) {
+        SlotReapply.removed(evt.getEntity(), evt.getFrom());
+    }
+
+    @SubscribeEvent
+    public static void onServerTick(@Nonnull TickEvent.ServerTickEvent evt) {
+        if (evt.phase == TickEvent.Phase.END) {
+            SlotReapply.flush(entity -> CuriosApi.getCuriosInventory(entity).ifPresent(inv -> reapplyMissing(entity, inv)));
+        }
+    }
+
+    private static void reapplyMissing(@Nonnull LivingEntity entity, @Nonnull ICuriosItemHandler inv) {
+        forEachModifier(entity, inv, true, (stack, attribute, modifier) -> {
+            AttributeInstance instance = entity.getAttribute(attribute);
+            if (instance != null && instance.getModifier(modifier.getId()) == null) {
+                instance.addTransientModifier(modifier);
+            }
+        });
+    }
+
+    public interface CurioModifierVisitor {
+        void accept(@Nonnull ItemStack stack, @Nonnull Attribute attribute, @Nonnull AttributeModifier modifier);
+    }
+
+    /** 戴着的每件饰品（不含装饰栏）挂到身上的每条修饰，伤害追踪归名也用它 */
+    public static void forEachModifier(@Nonnull LivingEntity entity, @Nonnull CurioModifierVisitor visitor) {
+        CuriosApi.getCuriosInventory(entity).ifPresent(inv -> forEachModifier(entity, inv, false, visitor));
+    }
+
+    private static void forEachModifier(@Nonnull LivingEntity entity, @Nonnull ICuriosItemHandler inv, boolean ownOnly,
+                                        @Nonnull CurioModifierVisitor visitor) {
+        for (Map.Entry<String, ICurioStacksHandler> e : inv.getCurios().entrySet()) {
+            ICurioStacksHandler handler = e.getValue();
+            IDynamicStackHandler stacks = handler.getStacks();
+            NonNullList<Boolean> renders = handler.getRenders();
+            for (int i = 0; i < stacks.getSlots(); i++) {
+                ItemStack stack = stacks.getStackInSlot(i);
+                if (stack.isEmpty()) {
+                    continue;
+                }
+                boolean visible = i >= renders.size() || renders.get(i);
+                SlotContext ctx = new SlotContext(e.getKey(), entity, i, false, visible);
+                var uuid = CuriosApi.getSlotUuid(ctx);
+                var modifiers = CuriosApi.getAttributeModifiers(ctx, uuid, stack);
+                if (!ownOnly) {
+                    modifiers.forEach((attribute, modifier) -> visitor.accept(stack, attribute, modifier));
+                    continue;
+                }
+                // 追踪需要所有来源，补挂只取本模组追加且最终被 Curios 保留的条目。
+                SlotAttributes.collect(stack, e.getKey(), false, uuid, com.google.common.collect.ImmutableMultimap.of(),
+                        (attribute, candidate) -> {
+                            for (AttributeModifier actual : modifiers.get(attribute)) {
+                                if (actual.getId().equals(candidate.getId())) {
+                                    visitor.accept(stack, attribute, actual);
+                                    break;
+                                }
+                            }
+                        });
+            }
         }
     }
 

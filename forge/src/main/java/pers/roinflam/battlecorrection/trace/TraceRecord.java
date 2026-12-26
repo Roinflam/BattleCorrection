@@ -111,6 +111,31 @@ public final class TraceRecord {
     @Nonnull
     public final List<TraceStep> steps = new ArrayList<>();
 
+    // 下面几项只给全服统计用，不进网络包
+
+    /**
+     * 超出每秒逐步拆解上限的伤害只记数值，steps 里只有取消那一行
+     */
+    public boolean lite;
+    /**
+     * 受击前的生命值加金色心
+     */
+    public float healthBefore;
+    /**
+     * 进入扣血时的生命值加金色心，这一下伤害到这个数就是致命的；没走到扣血为 NaN
+     */
+    public float lethalLine = Float.NaN;
+    /**
+     * 致命的一下之后目标还活着：谁救的
+     */
+    @Nullable
+    public Save save;
+
+    /**
+     */
+    public record Save(@Nonnull String kind, @Nonnull Component who, @Nonnull String where, float damage) {
+    }
+
     public void write(@Nonnull FriendlyByteBuf out) {
         FriendlyByteBuf tmp = new FriendlyByteBuf(Unpooled.buffer());
         try {

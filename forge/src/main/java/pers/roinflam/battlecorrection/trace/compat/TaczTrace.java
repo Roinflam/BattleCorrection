@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * TACZ 子弹。按本服用的 1.1.7 分支写：子弹在 onHitEntity 里算好伤害（距离档位 × 霰弹分摊 → 配件改装 → 命中事件 → 爆头），
+ * TACZ 子弹。在 1.1.7 中，子弹在 onHitEntity 里算好伤害（距离档位 × 霰弹分摊 → 配件改装 → 命中事件 → 爆头），
  * 部分穿甲时先把护甲在子弹里算掉，再用穿甲伤害源调一次 hurt
  */
 public final class TaczTrace {

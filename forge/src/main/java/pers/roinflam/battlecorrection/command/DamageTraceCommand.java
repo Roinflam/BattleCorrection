@@ -12,15 +12,18 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import pers.roinflam.battlecorrection.trace.TraceConfig;
 import pers.roinflam.battlecorrection.network.ModNetwork;
 import pers.roinflam.battlecorrection.network.packet.DamageTraceStateS2CPacket;
 import pers.roinflam.battlecorrection.trace.DamageTracer;
+import pers.roinflam.battlecorrection.trace.stats.DamageStats;
 import pers.roinflam.battlecorrection.utils.Reference;
 
 import javax.annotation.Nonnull;
+import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +38,8 @@ import java.util.UUID;
  * /battlecorrection damage off                   关掉自己正在看的全部追踪
  * /battlecorrection damage open                  打开流水界面
  * /battlecorrection damage watch &lt;玩家&gt; [分钟]    看别人的伤害
+ * /battlecorrection damage stats start [分钟]      全服伤害统计（3 级权限），到时写报告
+ * /battlecorrection damage stats stop|status
  * </pre>
  * 默认所有玩家都能用；服务器配置 damageTraceOpOnly 打开后整组命令只给 OP 2 级。
  */
@@ -42,6 +47,8 @@ import java.util.UUID;
 public final class DamageTraceCommand {
 
     private static final int OP_LEVEL = 2;
+    private static final int STATS_LEVEL = 3;
+    private static final int STATS_DEFAULT_MINUTES = 60;
 
     private DamageTraceCommand() {
     }
@@ -64,7 +71,17 @@ public final class DamageTraceCommand {
                                         .executes(c -> watch(c.getSource(), EntityArgument.getPlayer(c, "player"), maxMinutes()))
                                         .then(Commands.argument("minutes", IntegerArgumentType.integer(1, 120))
                                                 .executes(c -> watch(c.getSource(), EntityArgument.getPlayer(c, "player"),
-                                                        IntegerArgumentType.getInteger(c, "minutes"))))))));
+                                                        IntegerArgumentType.getInteger(c, "minutes"))))))
+                        .then(Commands.literal("stats")
+                                .requires(s -> s.hasPermission(STATS_LEVEL))
+                                .then(Commands.literal("start")
+                                        .executes(c -> statsStart(c.getSource(), STATS_DEFAULT_MINUTES))
+                                        .then(Commands.argument("minutes", IntegerArgumentType.integer(1, 1440))
+                                                .executes(c -> statsStart(c.getSource(), IntegerArgumentType.getInteger(c, "minutes")))))
+                                .then(Commands.literal("stop")
+                                        .executes(c -> statsStop(c.getSource())))
+                                .then(Commands.literal("status")
+                                        .executes(c -> statsStatus(c.getSource()))))));
     }
 
     private static int maxMinutes() {
@@ -113,6 +130,54 @@ public final class DamageTraceCommand {
         return 1;
     }
 
+    private static int statsStart(@Nonnull CommandSourceStack source, int minutes) {
+        int m = Math.min(minutes, TraceConfig.STATS_MAX_MINUTES.get());
+        ServerPlayer self = source.getPlayer();
+        if (!DamageStats.start(source.getServer(), m, self != null ? self.getUUID() : null)) {
+            DamageStats.Status st = DamageStats.status(source.getServer());
+            source.sendFailure(DamageStats.message("command.battlecorrection.damage.stats.already",
+                    st != null ? st.remainingSeconds() / 60 : 0));
+            return 0;
+        }
+        source.sendSuccess(() -> DamageStats.message("command.battlecorrection.damage.stats.started", m), true);
+        return 1;
+    }
+
+    private static int statsStop(@Nonnull CommandSourceStack source) {
+        if (DamageStats.cancelPreparation()) {
+            source.sendSuccess(() -> DamageStats.message("command.battlecorrection.damage.stats.cancelled"), true);
+            return 1;
+        }
+        Path p = DamageStats.stop("command", false);
+        if (p == null) {
+            source.sendFailure(DamageStats.message("command.battlecorrection.damage.stats.not_running"));
+            return 0;
+        }
+        source.sendSuccess(() -> DamageStats.message("command.battlecorrection.damage.stats.stopped", reportPath(p)), true);
+        return 1;
+    }
+
+    private static int statsStatus(@Nonnull CommandSourceStack source) {
+        DamageStats.Status st = DamageStats.status(source.getServer());
+        if (st == null) {
+            source.sendFailure(DamageStats.message("command.battlecorrection.damage.stats.not_running"));
+            return 0;
+        }
+        if (!st.started()) {
+            source.sendSuccess(() -> DamageStats.message("command.battlecorrection.damage.stats.preparing"), false);
+            return 1;
+        }
+        source.sendSuccess(() -> DamageStats.message("command.battlecorrection.damage.stats.status",
+                st.elapsedSeconds() / 60, st.remainingSeconds() / 60, st.records(), st.lite(), st.entries(), st.maxEntries()), false);
+        return 1;
+    }
+
+    @Nonnull
+    private static String reportPath(@Nonnull Path json) {
+        String name = json.getFileName().toString();
+        return name.endsWith(".json") ? name.substring(0, name.length() - 5) : name;
+    }
+
     private static long now(@Nonnull MinecraftServer server) {
         return server.getTickCount();
     }
@@ -144,6 +209,17 @@ public final class DamageTraceCommand {
 
     @SubscribeEvent
     public static void onServerTick(@Nonnull TickEvent.ServerTickEvent evt) {
+        if (evt.phase == TickEvent.Phase.END) {
+            DamageStats.Finished done = DamageStats.tick(evt.getServer());
+            if (done != null) {
+                Component msg = DamageStats.message("command.battlecorrection.damage.stats.finished", reportPath(done.report()));
+                evt.getServer().sendSystemMessage(msg);
+                ServerPlayer starter = done.starter() != null ? evt.getServer().getPlayerList().getPlayer(done.starter()) : null;
+                if (starter != null) {
+                    starter.sendSystemMessage(msg);
+                }
+            }
+        }
         if (!DamageTracer.active) {
             return;
         }
@@ -159,6 +235,13 @@ public final class DamageTraceCommand {
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             online.add(p.getUUID());
         }
+        for (Map.Entry<UUID, Integer> e : DamageTracer.takeOmitted().entrySet()) {
+            ServerPlayer viewer = server.getPlayerList().getPlayer(e.getKey());
+            if (viewer != null) {
+                viewer.sendSystemMessage(Component.translatableWithFallback("command.battlecorrection.damage.omitted",
+                        "伤害追踪：过去一秒内另有 %s 次伤害因同一刻内伤害过多，未逐条记录。", e.getValue()));
+            }
+        }
         List<UUID[]> expired = DamageTracer.expire(now(server), online);
         Set<UUID> notified = new HashSet<>();
         for (UUID[] pair : expired) {
@@ -168,6 +251,22 @@ public final class DamageTraceCommand {
                 sendState(viewer, false);
             }
         }
+    }
+
+    @SubscribeEvent
+    public static void onLevelTickDamageTrace(@Nonnull TickEvent.LevelTickEvent evt) {
+        if (evt.phase != TickEvent.Phase.START || !DamageTracer.active || evt.level.isClientSide()) {
+            return;
+        }
+        MinecraftServer server = evt.level.getServer();
+        if (server != null) {
+            DamageTracer.levelTickStart(server.getTickCount());
+        }
+    }
+
+    @SubscribeEvent
+    public static void onServerStopping(@Nonnull ServerStoppingEvent evt) {
+        DamageStats.stop("server_stop", true);
     }
 
     @SubscribeEvent

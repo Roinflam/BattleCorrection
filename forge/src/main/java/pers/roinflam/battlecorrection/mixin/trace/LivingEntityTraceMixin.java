@@ -77,4 +77,18 @@ public abstract class LivingEntityTraceMixin {
             DamageTracer.magicReturn((LivingEntity) (Object) this, cir.getReturnValueF());
         }
     }
+
+    @Inject(method = "checkTotemDeathProtection", at = @At("HEAD"), require = 0)
+    private void battlecorrection$traceTotemHead(DamageSource source, CallbackInfoReturnable<Boolean> cir) {
+        if (DamageTracer.active) {
+            DamageTracer.totemHead((LivingEntity) (Object) this);
+        }
+    }
+
+    @Inject(method = "die", at = @At("HEAD"), require = 0)
+    private void battlecorrection$traceDie(DamageSource source, CallbackInfo ci) {
+        if (DamageTracer.active) {
+            DamageTracer.dieHead((LivingEntity) (Object) this);
+        }
+    }
 }

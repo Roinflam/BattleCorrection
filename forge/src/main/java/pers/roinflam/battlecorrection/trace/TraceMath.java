@@ -1,6 +1,8 @@
 package pers.roinflam.battlecorrection.trace;
 
 import com.google.common.collect.Multimap;
+import net.minecraftforge.fml.ModList;
+import pers.roinflam.battlecorrection.forge.compat.CurioMarkEvents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -153,6 +155,17 @@ public final class TraceMath {
                     ModNames.Owner owner = ModNames.ofId(BuiltInRegistries.ITEM.getKey(stack.getItem()));
                     map.putIfAbsent(m.getId(), new Source(owner.name(), stack.getHoverName().copy(), owner.vanilla(), true));
                 }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (ModList.get().isLoaded("curios")) {
+            try {
+                CurioMarkEvents.forEachModifier(entity, (stack, attr, m) -> {
+                    if (attr == attribute) {
+                        ModNames.Owner owner = ModNames.ofId(BuiltInRegistries.ITEM.getKey(stack.getItem()));
+                        map.putIfAbsent(m.getId(), new Source(owner.name(), stack.getHoverName().copy(), owner.vanilla(), true));
+                    }
+                });
             } catch (Throwable ignored) {
             }
         }

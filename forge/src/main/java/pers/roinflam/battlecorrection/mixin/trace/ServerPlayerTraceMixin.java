@@ -5,6 +5,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import pers.roinflam.battlecorrection.trace.DamageTracer;
 
@@ -25,6 +26,14 @@ public abstract class ServerPlayerTraceMixin {
     private void battlecorrection$traceHurtReturn(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
         if (DamageTracer.active) {
             DamageTracer.hurtReturn((ServerPlayer) (Object) this, cir.getReturnValueZ(), 2);
+        }
+    }
+
+    // ServerPlayer.die 不调 super，玩家的死亡要在这一层看
+    @Inject(method = "die", at = @At("HEAD"), require = 0)
+    private void battlecorrection$traceDie(DamageSource source, CallbackInfo ci) {
+        if (DamageTracer.active) {
+            DamageTracer.dieHead((ServerPlayer) (Object) this);
         }
     }
 }

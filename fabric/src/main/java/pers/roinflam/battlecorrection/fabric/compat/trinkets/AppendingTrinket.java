@@ -8,6 +8,8 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.item.ItemStack;
+import pers.roinflam.battlecorrection.compat.slots.SlotAttributes;
+import pers.roinflam.battlecorrection.compat.slots.SlotReapply;
 
 import java.util.Map;
 import java.util.UUID;
@@ -56,6 +58,19 @@ final class AppendingTrinket implements Trinket {
     @Override
     public void onUnequip(ItemStack stack, SlotReference slot, LivingEntity entity) {
         delegate.onUnequip(stack, slot, entity);
+        SlotReapply.removed(entity, stack);
+    }
+
+    void restore(ItemStack stack, SlotReference ref, LivingEntity entity) {
+        UUID uuid = dev.emi.trinkets.api.SlotAttributes.getUuid(ref);
+        var original = delegate.getModifiers(stack, ref, entity, uuid);
+        SlotAttributes.collect(stack, TrinketsMarks.slotId(ref.inventory().getSlotType()), false, uuid, original,
+                (attribute, modifier) -> {
+                    var instance = entity.getAttribute(attribute);
+                    if (instance != null && instance.getModifier(modifier.getId()) == null) {
+                        instance.addTransientModifier(modifier);
+                    }
+                });
     }
 
     @Override

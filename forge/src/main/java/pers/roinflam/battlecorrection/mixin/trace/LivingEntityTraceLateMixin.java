@@ -29,4 +29,12 @@ public abstract class LivingEntityTraceLateMixin {
             DamageTracer.magicLate((LivingEntity) (Object) this, cir.getReturnValueF());
         }
     }
+
+    // 排在别的模组之后，饰品栏图腾这类在 RETURN 改返回值的也算进去
+    @Inject(method = "checkTotemDeathProtection", at = @At("RETURN"), require = 0)
+    private void battlecorrection$traceTotemReturn(DamageSource source, CallbackInfoReturnable<Boolean> cir) {
+        if (DamageTracer.active) {
+            DamageTracer.totemReturn((LivingEntity) (Object) this, cir.getReturnValueZ());
+        }
+    }
 }

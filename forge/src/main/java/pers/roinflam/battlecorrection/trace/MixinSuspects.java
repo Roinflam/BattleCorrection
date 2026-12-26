@@ -15,14 +15,20 @@ import javax.annotation.Nullable;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * 「未能归因」时的嫌疑名单：从相关类上的 {@code @MixinMerged} 找出合并进来的 mixin，
@@ -130,6 +136,7 @@ public final class MixinSuspects {
                 fixedHelper(EnchantmentHelper.class, "getDamageProtection", "m_44856_")),
         DAMAGE_EVENT(fixed(ForgeHooks.class, "onLivingDamage")),
         SET_HEALTH(victim("setHealth", "m_21153_")),
+        DEATH(victim("checkTotemDeathProtection", "m_21262_", "die", "m_6667_")),
         ATTACK(attacker("attack", "m_5706_"),
                 fixedHelper(EnchantmentHelper.class, "getDamageBonus", "m_44833_", "getSweepingDamageRatio", "m_44821_"),
                 fixedHelper(ForgeHooks.class, "getCriticalHit")),
@@ -168,13 +175,75 @@ public final class MixinSuspects {
     private record Ref(@Nonnull String target, @Nonnull Kind kind, @Nonnull String how) {
     }
 
-    private record Merged(String mixin, int priority, List<Ref> refs) {
+    private record Match(@Nonnull String mod, @Nonnull String mixin, int priority, @Nonnull Ref ref) {
     }
 
-    private static final Map<Class<?>, List<Merged>> CACHE = new ConcurrentHashMap<>();
+    /**
+     * 一个类扫完的结果：每组方法上有哪些 mixin 注入，查的时候不用再逐个比对方法名
+     */
+    private record Scan(@Nonnull Map<Target, List<Match>> byTarget) {
+        static final Scan EMPTY = new Scan(Map.of());
+
+        @Nonnull
+        List<Match> of(@Nonnull Target t) {
+            return byTarget.getOrDefault(t, List.of());
+        }
+    }
+
+    // 单独一个类：Spot 的常量构造时会回调本类，本类初始化时不能碰 Spot.values()
+    private static final class AllTargets {
+        static final List<Target> LIST;
+
+        static {
+            List<Target> all = new ArrayList<>();
+            for (Spot s : Spot.values()) {
+                all.addAll(Arrays.asList(s.targets));
+            }
+            LIST = List.copyOf(all);
+        }
+    }
+
+    /**
+     * 「还在后台扫」的标记。空表，调用方按「没找到嫌疑」处理，显示时用 {@link #isPending} 区分
+     */
+    private static final List<Hit> PENDING = Collections.unmodifiableList(new ArrayList<>());
+
+    private static final Map<Class<?>, CompletableFuture<Scan>> CACHE = new ConcurrentHashMap<>();
     private static final Map<String, List<Ref>> TARGETS = new ConcurrentHashMap<>();
+    // 玩家类身上上千个 mixin，第一次扫要回 jar 读上千个类文件，不能放在世界 tick 里做
+    private static final ExecutorService SCANNER = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "BattleCorrection trace scan");
+        t.setDaemon(true);
+        t.setPriority(Thread.MIN_PRIORITY);
+        return t;
+    });
 
     private MixinSuspects() {
+    }
+
+    public static boolean isPending(@Nonnull List<Hit> hits) {
+        return hits == PENDING;
+    }
+
+    /**
+     * 放到扫描线程上做的杂活（预先加载追踪用到的类）
+     */
+    static void background(@Nonnull Runnable task) {
+        SCANNER.execute(task);
+    }
+
+    /**
+     * 追踪开启时先把玩家这条继承链和几个固定的工具类扫好
+     */
+    public static void prewarm(@Nonnull Class<?> entityClass) {
+        for (Target t : AllTargets.LIST) {
+            if (t.side == Side.FIXED) {
+                scan(t.fixed);
+            }
+        }
+        for (Class<?> c : chain(entityClass)) {
+            scan(c);
+        }
     }
 
     @Nonnull
@@ -183,12 +252,13 @@ public final class MixinSuspects {
     }
 
     /**
-     * 受击方只在给定的这几个类上找（知道停在哪一层时用）
+     * 受击方只在给定的这几个类上找（知道停在哪一层时用）。有哪个类还没扫完就返回 {@link #PENDING}
      */
     @Nonnull
     public static List<Hit> find(@Nonnull List<Class<?>> victimClasses, @Nullable Class<?> attackerClass, @Nonnull List<Query> queries) {
         List<Hit> hits = new ArrayList<>();
-        Set<String> seen = new LinkedHashSet<>();
+        Set<String> seen = new HashSet<>();
+        boolean pending = false;
         for (Query q : queries) {
             for (Target t : q.spot.targets) {
                 Set<Kind> allowed = t.helper ? q.helpers : q.main;
@@ -196,22 +266,23 @@ public final class MixinSuspects {
                     continue;
                 }
                 for (Class<?> c : classesOf(t, victimClasses, attackerClass)) {
-                    for (Merged m : scan(c)) {
-                        if (m.mixin.startsWith(OWN_MIXINS)) {
-                            continue;
-                        }
-                        for (Ref r : m.refs) {
-                            if (allowed.contains(r.kind) && matches(r.target, t.names)
-                                    && seen.add(m.mixin + "|" + q.spot + "|" + r.how)) {
-                                hits.add(new Hit(ModNames.ofMixinClass(m.mixin).display(), m.mixin, q.spot, r.how, r.kind,
-                                        m.priority));
-                            }
+                    Scan scan = scan(c);
+                    if (scan == null) {
+                        pending = true;
+                        continue;
+                    }
+                    if (pending) {
+                        continue;
+                    }
+                    for (Match m : scan.of(t)) {
+                        if (allowed.contains(m.ref.kind) && seen.add(m.mixin + "|" + q.spot + "|" + m.ref.how)) {
+                            hits.add(new Hit(m.mod, m.mixin, q.spot, m.ref.how, m.ref.kind, m.priority));
                         }
                     }
                 }
             }
         }
-        return hits;
+        return pending ? PENDING : hits;
     }
 
     @Nonnull
@@ -237,6 +308,11 @@ public final class MixinSuspects {
     @Nonnull
     public static List<Component> describe(@Nonnull List<Hit> hits) {
         List<Component> out = new ArrayList<>();
+        if (isPending(hits)) {
+            out.add(Component.translatableWithFallback("battlecorrection.trace.suspects.pending",
+                    "首次遇到这类实体，正在后台分析注入它的模组，稍后的伤害会列出结果"));
+            return out;
+        }
         if (hits.isEmpty()) {
             out.add(Component.translatable("battlecorrection.trace.suspects.none"));
             return out;
@@ -273,15 +349,29 @@ public final class MixinSuspects {
         return false;
     }
 
+    /**
+     * 扫完返回结果；没扫过的交给后台线程，返回 null
+     */
+    @Nullable
+    private static Scan scan(@Nonnull Class<?> c) {
+        CompletableFuture<Scan> f = CACHE.get(c);
+        if (f == null) {
+            f = CACHE.computeIfAbsent(c, k -> TraceBudget.UNLIMITED
+                    ? CompletableFuture.completedFuture(scanNow(k))
+                    : CompletableFuture.supplyAsync(() -> scanNow(k), SCANNER));
+        }
+        return f.getNow(null);
+    }
+
     @Nonnull
-    private static List<Merged> scan(@Nonnull Class<?> c) {
-        return CACHE.computeIfAbsent(c, cls -> {
+    private static Scan scanNow(@Nonnull Class<?> cls) {
+        try {
             Map<String, Integer> mixins = new LinkedHashMap<>();
             Method[] methods;
             try {
                 methods = cls.getDeclaredMethods();
             } catch (Throwable t) {
-                return List.of();
+                return Scan.EMPTY;
             }
             for (Method method : methods) {
                 Annotation[] annotations;
@@ -297,12 +387,29 @@ public final class MixinSuspects {
                     }
                 }
             }
-            List<Merged> list = new ArrayList<>();
+            Map<Target, List<Match>> byTarget = new HashMap<>();
             for (Map.Entry<String, Integer> e : mixins.entrySet()) {
-                list.add(new Merged(e.getKey(), e.getValue(), TARGETS.computeIfAbsent(e.getKey(), MixinSuspects::readTargets)));
+                String mixin = e.getKey();
+                if (mixin.startsWith(OWN_MIXINS)) {
+                    continue;
+                }
+                List<Ref> refs = TARGETS.computeIfAbsent(mixin, MixinSuspects::readTargets);
+                if (refs.isEmpty()) {
+                    continue;
+                }
+                String mod = ModNames.ofMixinClass(mixin).display();
+                for (Ref r : refs) {
+                    for (Target t : AllTargets.LIST) {
+                        if (matches(r.target, t.names)) {
+                            byTarget.computeIfAbsent(t, k -> new ArrayList<>()).add(new Match(mod, mixin, e.getValue(), r));
+                        }
+                    }
+                }
             }
-            return list;
-        });
+            return new Scan(byTarget);
+        } catch (Throwable t) {
+            return Scan.EMPTY;
+        }
     }
 
     /**

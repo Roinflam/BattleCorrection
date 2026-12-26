@@ -9,4 +9,7 @@ public interface LivingEntityTraceAccessor {
 
     @Accessor("lastHurt")
     float battlecorrection$getLastHurt();
+
+    @Accessor("dead")
+    boolean battlecorrection$isDead();
 }

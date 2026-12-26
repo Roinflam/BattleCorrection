@@ -12,6 +12,9 @@ import pers.roinflam.battlecorrection.utils.Reference;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 
@@ -27,17 +30,6 @@ public final class SlotAttributes {
     private SlotAttributes() {
     }
 
-    /**
-     * 算出要追加的属性，逐条交给 {@code sink}
-     *
-     * @param stack    物品
-     * @param slotId   饰品栏类型 id
-     * @param cosmetic 是不是装饰栏（装饰栏只管外观，不给属性）
-     * @param slotUuid 这一格的 UUID，用来派生每格专用的修饰符 UUID
-     * @param original 库自己已经算出的属性表，物品自身属性和它重复的不再追加
-     * @param sink     接收追加的属性
-     * @return 追加的条数
-     */
     public static int collect(@Nonnull ItemStack stack, @Nonnull String slotId, boolean cosmetic,
                               @Nonnull UUID slotUuid,
                               @Nonnull Multimap<Attribute, AttributeModifier> original,
@@ -55,40 +47,30 @@ public final class SlotAttributes {
         }
 
         int applied = 0;
-        // a) 命令写上去的附加属性
         if (hasCustom) {
-            applied += appendCustomModifiers(stack, slotId, slotUuid, sink);
+            applied += appendCustomModifiers(stack, slotId, sink);
         }
-        // b) 物品自身的属性
         if (mode != ConfigAttribute.CurioNbtAttributes.OFF) {
-            applied += appendItemModifiers(stack, slotUuid, mode == ConfigAttribute.CurioNbtAttributes.MOD_ONLY, original, sink);
+            applied += appendItemModifiers(stack, mode == ConfigAttribute.CurioNbtAttributes.MOD_ONLY, original, sink);
         }
         return applied;
     }
 
-    private static int appendCustomModifiers(@Nonnull ItemStack stack, @Nonnull String slotId, @Nonnull UUID slotUuid,
+    private static int appendCustomModifiers(@Nonnull ItemStack stack, @Nonnull String slotId,
                                              @Nonnull BiConsumer<Attribute, AttributeModifier> sink) {
         int applied = 0;
         for (CurioMark.ModifierEntry entry : CurioMark.getModifiers(stack)) {
             if (!entry.appliesTo(slotId)) {
                 continue;
             }
-            sink.accept(entry.attribute(), forSlot(slotUuid, entry.modifier()));
+            sink.accept(entry.attribute(), forSlot(entry.attribute(), entry.modifier()));
             applied++;
         }
         return applied;
     }
 
-    /**
-     * 追加物品自身的属性（原版格式）
-     * <p>
-     * 收集逻辑见 {@link CurioMark#collectItemModifiers(ItemStack)}，这里负责按范围过滤，再换成"属于这个格子"的 UUID 追加。
-     * <p>
-     * 去重：库自己算出来的属性表里已经有同属性、同运算方式、同数值的一条，就跳过。有些饰品模组会把同一份属性既写进
-     * 库的接口又写进原版路径，不去重就翻倍；只和库的原表比，不和本模组命令追加的那批比，
-     * 命令追加的属性本来就是要叠上去的。
-     */
-    private static int appendItemModifiers(@Nonnull ItemStack stack, @Nonnull UUID slotUuid, boolean modOnly,
+    // 只和库的原始列表比。命令附加的加成可以和物品原有的属性并存。
+    private static int appendItemModifiers(@Nonnull ItemStack stack, boolean modOnly,
                                            @Nonnull Multimap<Attribute, AttributeModifier> original,
                                            @Nonnull BiConsumer<Attribute, AttributeModifier> sink) {
         int applied = 0;
@@ -100,7 +82,7 @@ public final class SlotAttributes {
             if (isDuplicate(original, attribute, item.modifier())) {
                 continue;
             }
-            sink.accept(attribute, forSlot(slotUuid, item.modifier()));
+            sink.accept(attribute, forSlot(attribute, item.modifier()));
             applied++;
         }
         return applied;
@@ -122,22 +104,69 @@ public final class SlotAttributes {
         return false;
     }
 
-    /**
-     * 把修饰符改成"属于这个格子"的版本
-     * <p>
-     * 把格子的 UUID 混进修饰符 UUID：同一格子每次算出来都一样（摘下时才能精确移除），
-     * 不同格子互不相同（两件一样的饰品戴在两个格子里会分别生效，不会互相覆盖）。
-     * 对物品自身属性尤其重要：所有胸甲共用同一个护甲修饰符 UUID，不混的话，饰品栏里的胸甲会顶掉
-     * 身上真正穿着的胸甲的护甲，摘下饰品时还会把它一起删掉。
-     */
+    // 副本共用一条修饰，但不能和身上盔甲的原 UUID 冲突。
+    private static final UUID SLOT_SALT = new UUID(0x6c3b1f4e9a2d4c57L, 0x8e1f0b7a3d5c9e21L);
+
     @Nonnull
-    public static AttributeModifier forSlot(@Nonnull UUID slotUuid, @Nonnull AttributeModifier original) {
+    public static AttributeModifier forSlot(@Nonnull Attribute attribute,
+                                            @Nonnull AttributeModifier original) {
         return new AttributeModifier(
-                mixUuid(slotUuid, original.getId()),
+                mixUuid(SLOT_SALT, original.getId()),
                 original.getName(),
-                original.getAmount(),
+                capped(attribute, original),
                 original.getOperation()
         );
+    }
+
+    /** 饰品栏修饰符 UUID 还原成物品上那条修饰的 UUID（异或两次还原） */
+    @Nonnull
+    public static UUID itemModifierId(@Nonnull UUID slotModifierId) {
+        return mixUuid(SLOT_SALT, slotModifierId);
+    }
+
+    private static List<? extends String> capSource;
+    private static Map<Attribute, Double> caps = Map.of();
+
+    /**
+     * 配置 curioAttributeCaps 里列了的属性，加法修饰单条截到上限；只压正值，百分比修饰不管。
+     * 不改物品数据，摘下时按 UUID 移除，上限中途改了也删得掉。
+     */
+    private static double capped(@Nonnull Attribute attribute, @Nonnull AttributeModifier modifier) {
+        double amount = modifier.getAmount();
+        if (modifier.getOperation() != AttributeModifier.Operation.ADDITION || !(amount > 0)) {
+            return amount;
+        }
+        Double cap = capTable().get(attribute);
+        return cap != null && amount > cap ? cap : amount;
+    }
+
+    @Nonnull
+    private static synchronized Map<Attribute, Double> capTable() {
+        List<? extends String> raw = ConfigAttribute.CURIO_ATTRIBUTE_CAPS.get();
+        if (raw != capSource) {
+            Map<Attribute, Double> parsed = new HashMap<>();
+            for (String line : raw) {
+                int eq = line.lastIndexOf('=');
+                if (eq <= 0) {
+                    continue;
+                }
+                ResourceLocation id = ResourceLocation.tryParse(line.substring(0, eq).trim());
+                Attribute attribute = id == null ? null : BuiltInRegistries.ATTRIBUTE.get(id);
+                if (attribute == null) {
+                    continue;
+                }
+                try {
+                    double cap = Double.parseDouble(line.substring(eq + 1).trim());
+                    if (cap >= 0 && Double.isFinite(cap)) {
+                        parsed.put(attribute, cap);
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            caps = parsed;
+            capSource = raw;
+        }
+        return caps;
     }
 
     /** 两个 UUID 按位异或，得到稳定且互不冲突的新 UUID */

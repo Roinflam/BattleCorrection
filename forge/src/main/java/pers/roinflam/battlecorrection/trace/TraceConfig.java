@@ -15,6 +15,11 @@ public final class TraceConfig {
     public static ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> MOD_NAMES;
     public static ForgeConfigSpec.IntValue MERGE_TICKS;
     public static ForgeConfigSpec.IntValue MAX_DEPTH;
+    public static ForgeConfigSpec.IntValue STATS_MAX_MINUTES;
+    public static ForgeConfigSpec.IntValue STATS_PER_SECOND;
+    public static ForgeConfigSpec.IntValue STATS_TOP_HITS;
+    public static ForgeConfigSpec.IntValue STATS_MAX_ENTRIES;
+    public static ForgeConfigSpec.ConfigValue<String> STATS_LANGUAGE;
 
     private TraceConfig() {
     }
@@ -70,6 +75,45 @@ public final class TraceConfig {
                         "     超出的层合并为上一层里的一行说明"
                 )
                 .defineInRange("damageTraceMaxDepth", 8, 1, 32);
+
+        STATS_MAX_MINUTES = builder
+                .comment(
+                        "[EN] Longest run allowed for the server-wide damage statistics (/battlecorrection damage stats start)",
+                        "[中文] 全服伤害统计（/battlecorrection damage stats start）单次最长可运行的分钟数"
+                )
+                .defineInRange("damageStatsMaxMinutes", 240, 1, 1440);
+
+        STATS_PER_SECOND = builder
+                .comment(
+                        "[EN] While statistics run, how many hits per player per second are broken down step by step",
+                        "     Further hits only add to counts and totals; canceled hits and lethal hits are still attributed. 0 = no limit",
+                        "[中文] 全服统计期间每名玩家每秒最多逐步拆解的伤害次数",
+                        "     超出的只计入次数和总量；被取消的伤害和致命伤害仍会记录来源。0 = 不限"
+                )
+                .defineInRange("damageStatsBreakdownsPerSecond", 10, 0, 10000);
+
+        STATS_TOP_HITS = builder
+                .comment(
+                        "[EN] How many of the highest hits dealt by players are kept with their full breakdown in the report",
+                        "[中文] 报告中保留完整拆解的玩家最高伤害条数"
+                )
+                .defineInRange("damageStatsTopHits", 30, 0, 200);
+
+        STATS_MAX_ENTRIES = builder
+                .comment(
+                        "[EN] Upper limit of distinct entries (sources, player-source pairs, cancel and save sources) one run may hold",
+                        "     New entries beyond the limit are merged into a single overflow entry, keeping memory bounded",
+                        "[中文] 单次统计最多容纳的条目数（来源、玩家与来源的组合、取消与免死来源）",
+                        "     超出后新出现的条目合并为一项「超出上限」，以限制内存占用"
+                )
+                .defineInRange("damageStatsMaxEntries", 20000, 1000, 500000);
+
+        STATS_LANGUAGE = builder
+                .comment(
+                        "[EN] Language of the report files, e.g. zh_cn or en_us (falls back to English for names without a translation)",
+                        "[中文] 报告文件使用的语言，例如 zh_cn、en_us（没有对应译名的名称使用英文）"
+                )
+                .define("damageStatsReportLanguage", "zh_cn");
 
         builder.pop();
     }

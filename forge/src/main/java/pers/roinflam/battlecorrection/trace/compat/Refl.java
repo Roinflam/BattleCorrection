@@ -67,24 +67,34 @@ final class Refl {
 
     @Nullable
     private static Method findMethod(@Nonnull Class<?> owner, @Nonnull String name, int argc, boolean isStatic) {
-        for (Method m : owner.getMethods()) {
-            if (m.getName().equals(name) && m.getParameterCount() == argc && Modifier.isStatic(m.getModifiers()) == isStatic) {
-                return m;
+        // 专用服上有的类签名里带客户端类，列方法会抛 NoClassDefFoundError，跳过那一层接着往父类找
+        for (Class<?> c = owner; c != null && c != Object.class; c = c.getSuperclass()) {
+            try {
+                for (Method m : c.getMethods()) {
+                    if (matches(m, name, argc, isStatic)) {
+                        return m;
+                    }
+                }
+                break;
+            } catch (LinkageError ignored) {
             }
         }
         for (Class<?> c = owner; c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Method m : c.getDeclaredMethods()) {
-                if (m.getName().equals(name) && m.getParameterCount() == argc && Modifier.isStatic(m.getModifiers()) == isStatic) {
-                    try {
+            try {
+                for (Method m : c.getDeclaredMethods()) {
+                    if (matches(m, name, argc, isStatic)) {
                         m.setAccessible(true);
                         return m;
-                    } catch (Throwable t) {
-                        return null;
                     }
                 }
+            } catch (Throwable ignored) {
             }
         }
         return null;
+    }
+
+    private static boolean matches(@Nonnull Method m, @Nonnull String name, int argc, boolean isStatic) {
+        return m.getName().equals(name) && m.getParameterCount() == argc && Modifier.isStatic(m.getModifiers()) == isStatic;
     }
 
     @Nullable

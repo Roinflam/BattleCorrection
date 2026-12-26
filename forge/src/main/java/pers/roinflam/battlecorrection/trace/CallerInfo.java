@@ -28,6 +28,7 @@ public final class CallerInfo {
     private static final String FORWARD_PACKAGE = "pers.roinflam.battlecorrection.forge.forward.";
 
     private static final Map<Class<?>, Optional<Component>> OBJECT_NAMES = new ConcurrentHashMap<>();
+    private static final Map<Class<?>, Map<String, Optional<String>>> PRIORITIES = new ConcurrentHashMap<>();
 
     /**
      * @param owner     所属模组 / 插件
@@ -45,6 +46,10 @@ public final class CallerInfo {
     }
 
     public static final Caller VANILLA = new Caller(ModNames.VANILLA_OWNER, "net.minecraft", "-", null);
+    /**
+     * 这一刻查来源的时间用完了，没有走栈
+     */
+    public static final Caller SKIPPED = new Caller(ModNames.SKIPPED_OWNER, "-", "-", null);
 
     private CallerInfo() {
     }
@@ -54,6 +59,20 @@ public final class CallerInfo {
      */
     @Nonnull
     public static Caller find() {
+        if (!TraceBudget.available()) {
+            DamageTracer.lookupSkipped();
+            return SKIPPED;
+        }
+        long t0 = System.nanoTime();
+        try {
+            return walkCaller();
+        } finally {
+            TraceBudget.charge(t0);
+        }
+    }
+
+    @Nonnull
+    private static Caller walkCaller() {
         return WALKER.walk(frames -> {
             StackWalker.StackFrame firstVanilla = null;
             for (StackWalker.StackFrame frame : (Iterable<StackWalker.StackFrame>) frames::iterator) {
@@ -115,11 +134,43 @@ public final class CallerInfo {
     }
 
     /**
+     * setHealth 的直接调用方那一帧。mixin 并进原版类的方法归属是原版，方法名里带 $
+     */
+    @Nonnull
+    public static Caller setHealthFrame() {
+        return WALKER.walk(frames -> {
+            boolean afterSet = false;
+            for (StackWalker.StackFrame frame : (Iterable<StackWalker.StackFrame>) frames::iterator) {
+                String m = frame.getMethodName();
+                if (!afterSet) {
+                    afterSet = m.equals("setHealth") || m.equals("m_21153_");
+                    continue;
+                }
+                Class<?> c = frame.getDeclaringClass();
+                return new Caller(ModNames.ofClass(c), c.getName(), m, null);
+            }
+            return VANILLA;
+        });
+    }
+
+    /**
      * 受击实体自己覆写了 hurt、在 super.hurt 之前改了数值：找栈上那一帧
      */
     @Nullable
     public static Caller findHurtOverride(@Nonnull LivingEntity victim) {
-        Class<?> victimClass = victim.getClass();
+        if (!TraceBudget.available()) {
+            return null;
+        }
+        long t0 = System.nanoTime();
+        try {
+            return walkHurtOverride(victim.getClass());
+        } finally {
+            TraceBudget.charge(t0);
+        }
+    }
+
+    @Nullable
+    private static Caller walkHurtOverride(@Nonnull Class<?> victimClass) {
         return WALKER.walk(frames -> {
             for (StackWalker.StackFrame frame : (Iterable<StackWalker.StackFrame>) frames::iterator) {
                 Class<?> c = frame.getDeclaringClass();
@@ -142,6 +193,19 @@ public final class CallerInfo {
      */
     @Nullable
     public static String bukkitPriority() {
+        if (!TraceBudget.available()) {
+            return null;
+        }
+        long t0 = System.nanoTime();
+        try {
+            return walkBukkitPriority();
+        } finally {
+            TraceBudget.charge(t0);
+        }
+    }
+
+    @Nullable
+    private static String walkBukkitPriority() {
         return WALKER.walk(frames -> {
             for (StackWalker.StackFrame frame : (Iterable<StackWalker.StackFrame>) frames::iterator) {
                 Class<?> c = frame.getDeclaringClass();
@@ -159,6 +223,12 @@ public final class CallerInfo {
 
     @Nullable
     private static String handlerPriority(@Nonnull Class<?> c, @Nonnull String method) {
+        return PRIORITIES.computeIfAbsent(c, k -> new ConcurrentHashMap<>())
+                .computeIfAbsent(method, m -> Optional.ofNullable(readPriority(c, m))).orElse(null);
+    }
+
+    @Nullable
+    private static String readPriority(@Nonnull Class<?> c, @Nonnull String method) {
         try {
             for (java.lang.reflect.Method m : c.getDeclaredMethods()) {
                 if (!m.getName().equals(method)) {

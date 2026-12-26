@@ -45,6 +45,7 @@ public enum TracePhase {
         return switch (spot) {
             case HURT -> HURT;
             case ACTUALLY_HURT, SET_HEALTH -> ACTUALLY_HURT;
+            case DEATH -> HURT;
             case HURT_EVENT -> HURT_EVENT;
             case ARMOR_VALUE, ARMOR -> ARMOR;
             case MAGIC -> MAGIC;

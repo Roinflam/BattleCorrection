@@ -37,6 +37,9 @@ public final class ModNames {
             if (plugin) {
                 return Component.translatable("battlecorrection.trace.who.plugin_named", display);
             }
+            if (SKIPPED_ID.equals(id)) {
+                return Component.translatableWithFallback("battlecorrection.trace.who.skipped", "未查来源");
+            }
             // 自己的 jar 名没有中文前缀，mods.toml 里又是英文名
             if ("battlecorrection".equals(id)) {
                 return Component.translatable("battlecorrection.trace.who.self");
@@ -50,10 +53,13 @@ public final class ModNames {
 
     public static final Owner VANILLA_OWNER = new Owner(VANILLA, "Minecraft", true, false);
     private static final Owner UNKNOWN_OWNER = new Owner("?", "?", false, false);
+    private static final String SKIPPED_ID = "?skipped";
+    public static final Owner SKIPPED_OWNER = new Owner(SKIPPED_ID, "?", false, false);
 
     private static final Map<Class<?>, Owner> BY_CLASS = new ConcurrentHashMap<>();
     private static final Map<String, Owner> BY_MIXIN = new ConcurrentHashMap<>();
     private static volatile Map<String, Owner> byModule;
+    private static volatile Map<String, IModFileInfo> byPackage;
 
     private ModNames() {
     }
@@ -193,32 +199,75 @@ public final class ModNames {
      */
     @Nullable
     public static byte[] classBytes(@Nonnull String className) {
+        Path p = locate(className);
+        if (p == null) {
+            return null;
+        }
+        try {
+            return Files.readAllBytes(p);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    @Nullable
+    private static Owner byResource(@Nonnull String className) {
+        IModFileInfo info = fileOf(className);
+        return info != null ? ownerOf(info) : null;
+    }
+
+    @Nullable
+    private static Path locate(@Nonnull String className) {
+        IModFileInfo info = fileOf(className);
+        return info != null ? find(info, className.replace('.', '/') + ".class") : null;
+    }
+
+    /**
+     * 先按包名找；同一个包拆在几个 jar 里、包名表里没有时才逐个 jar 翻。
+     * 一个玩家类身上上千个 mixin，逐个翻两百多个 jar 要几秒
+     */
+    @Nullable
+    private static IModFileInfo fileOf(@Nonnull String className) {
         String path = className.replace('.', '/') + ".class";
+        int dot = className.lastIndexOf('.');
+        IModFileInfo byPkg = packages().get(dot > 0 ? className.substring(0, dot) : "");
+        if (byPkg != null && find(byPkg, path) != null) {
+            return byPkg;
+        }
         for (IModFileInfo info : ModList.get().getModFiles()) {
-            try {
-                Path p = info.getFile().findResource(path);
-                if (p != null && Files.exists(p)) {
-                    return Files.readAllBytes(p);
-                }
-            } catch (Throwable ignored) {
+            if (info != byPkg && find(info, path) != null) {
+                return info;
             }
         }
         return null;
     }
 
     @Nullable
-    private static Owner byResource(@Nonnull String className) {
-        String path = className.replace('.', '/') + ".class";
+    private static Path find(@Nonnull IModFileInfo info, @Nonnull String path) {
+        try {
+            Path p = info.getFile().findResource(path);
+            return p != null && Files.exists(p) ? p : null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static Map<String, IModFileInfo> packages() {
+        Map<String, IModFileInfo> map = byPackage;
+        if (map != null) {
+            return map;
+        }
+        map = new HashMap<>();
         for (IModFileInfo info : ModList.get().getModFiles()) {
             try {
-                Path p = info.getFile().findResource(path);
-                if (p != null && Files.exists(p)) {
-                    return ownerOf(info);
+                for (String pkg : info.getFile().getSecureJar().getPackages()) {
+                    map.putIfAbsent(pkg, info);
                 }
             } catch (Throwable ignored) {
             }
         }
-        return null;
+        byPackage = map;
+        return map;
     }
 
     /**
