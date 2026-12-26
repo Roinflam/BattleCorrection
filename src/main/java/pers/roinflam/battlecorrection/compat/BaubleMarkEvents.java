@@ -1,6 +1,7 @@
 package pers.roinflam.battlecorrection.compat;
 
 import com.google.common.collect.Multimap;
+import com.google.common.collect.MapMaker;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.ai.attributes.AbstractAttributeMap;
 import net.minecraft.entity.ai.attributes.AttributeModifier;
@@ -32,7 +33,7 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 /**
  * 饰品栏标记的事件处理
@@ -61,7 +62,7 @@ public final class BaubleMarkEvents {
      * <p>
      * 只在服务端线程读写（装备变动事件只在服务端触发）。
      */
-    private static final Map<EntityLivingBase, Integer> PENDING = new WeakHashMap<>();
+    private static final ConcurrentMap<EntityLivingBase, Integer> PENDING = new MapMaker().weakKeys().makeMap();
 
     private static final EntityEquipmentSlot[] EQUIPMENT_SLOTS = EntityEquipmentSlot.values();
 
@@ -122,10 +123,9 @@ public final class BaubleMarkEvents {
             return;
         }
         List<Map.Entry<EntityLivingBase, Integer>> entries = new ArrayList<>(PENDING.entrySet());
-        PENDING.clear();
         for (Map.Entry<EntityLivingBase, Integer> entry : entries) {
             EntityLivingBase entity = entry.getKey();
-            if (entity == null || entity.isDead) {
+            if (entity == null || !PENDING.remove(entity, entry.getValue()) || entity.isDead) {
                 continue;
             }
             IItemHandlerModifiable baubles = entity instanceof EntityPlayer
@@ -165,8 +165,7 @@ public final class BaubleMarkEvents {
             return;
         }
         int bit = 1 << evt.getSlot().ordinal();
-        Integer old = PENDING.get(entity);
-        PENDING.put(entity, old == null ? bit : (old | bit));
+        PENDING.merge(entity, bit, (old, added) -> old | added);
     }
 
     /**

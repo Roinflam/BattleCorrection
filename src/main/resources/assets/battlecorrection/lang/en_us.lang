@@ -140,6 +140,7 @@ config.battlecorrection.attribute.lifestealAffectedByHealBonus=Lifesteal Uses He
 config.battlecorrection.baubles=Bauble Mark
 config.battlecorrection.baubles.baubleMarkEnabled=Enable Bauble Mark
 config.battlecorrection.baubles.baubleNbtAttributes=Vanilla Attributes on Unmarked Baubles
+config.battlecorrection.baubles.baubleAttributeCaps=Flat Bonus Limits per Bauble Modifier
 command.battlecorrection.bauble.usage=/battlecorrection bauble add <slot> | remove <slot> | clear | list | attr add <attribute> <amount> [operation] [slot] | attr remove <attribute> [slot] | attr clear
 command.battlecorrection.bauble.not_loaded=Baubles is not installed on the server, bauble marks are unavailable
 command.battlecorrection.bauble.any=Any bauble slot

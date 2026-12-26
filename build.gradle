@@ -13,7 +13,7 @@ apply plugin: 'net.minecraftforge.gradle'
 apply plugin: 'eclipse'
 apply plugin: 'maven-publish'
 
-version = '3.1.0'
+version = '3.2.0'
 group = 'pers.roinflam.battlecorrection'
 archivesBaseName = 'BattleCorrection-1.12.2'
 
@@ -90,15 +90,15 @@ sourceSets {
     }
 }
 
+tasks.withType(JavaCompile) {
+    options.encoding = 'UTF-8'
+}
+
 processResources {
-    inputs.property "version", project.version
-
-    from(sourceSets.main.resources.srcDirs) {
-        include 'mcmod.info'
-        expand 'version': project.version
-    }
-
-    from(sourceSets.main.resources.srcDirs) {
-        exclude 'mcmod.info'
+    inputs.property 'version', project.version
+    filteringCharset = 'UTF-8'
+    // expand 会把 JSON 里的反斜杠转义成真正的换行。
+    filesMatching('mcmod.info') {
+        filter { line -> line.replace('@VERSION@', project.version.toString()) }
     }
 }

@@ -140,6 +140,7 @@ config.battlecorrection.attribute.lifestealAffectedByHealBonus=吸血吃治疗�
 config.battlecorrection.baubles=饰品栏标记
 config.battlecorrection.baubles.baubleMarkEnabled=启用饰品栏标记
 config.battlecorrection.baubles.baubleNbtAttributes=未标记饰品的原版属性生效范围
+config.battlecorrection.baubles.baubleAttributeCaps=饰品栏单条固定加成上限
 command.battlecorrection.bauble.usage=/battlecorrection bauble add <饰品栏> | remove <饰品栏> | clear | list | attr add <属性> <数值> [运算] [饰品栏] | attr remove <属性> [饰品栏] | attr clear
 command.battlecorrection.bauble.not_loaded=服务端没有安装 Baubles，饰品栏标记不可用
 command.battlecorrection.bauble.any=任意饰品栏

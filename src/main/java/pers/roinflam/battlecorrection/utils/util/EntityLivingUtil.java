@@ -12,7 +12,7 @@ import pers.roinflam.battlecorrection.utils.Reference;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
-import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -27,7 +27,7 @@ import java.util.UUID;
  * 同一刻内的伤害事件读取这份记录。
  * <p>
  * 只在服务端记录：两端都写同一张静态表的话，
- * 单人游戏时客户端线程和内置服务端线程会同时修改 HashMap。
+ * 单人游戏时客户端线程可能覆盖内置服务端的记录。
  */
 @Mod.EventBusSubscriber(modid = Reference.MOD_ID)
 public class EntityLivingUtil {
@@ -37,23 +37,17 @@ public class EntityLivingUtil {
      */
     public static final float NO_SWING = -1.0F;
 
-    /**
-     * 玩家UUID -> 最近一次挥砍记录（只在服务端线程访问）
-     */
-    private static final Map<UUID, SwingRecord> SWING_RECORDS = new HashMap<>();
+    // 世界线程可能同时记录攻击，蓄力值和发生时间要一起替换。
+    private static final Map<UUID, SwingRecord> SWING_RECORDS = new ConcurrentHashMap<>();
 
-    /**
-     * 挥砍记录（每个玩家复用同一个对象，避免每次攻击都新建）
-     */
     private static final class SwingRecord {
-        /**
-         * 挥砍时的蓄力值（0.0-1.0）
-         */
-        private float strength;
-        /**
-         * 挥砍发生时的游戏刻
-         */
-        private long gameTime;
+        final float strength;
+        final long gameTime;
+
+        SwingRecord(float strength, long gameTime) {
+            this.strength = strength;
+            this.gameTime = gameTime;
+        }
     }
 
     /**
@@ -75,13 +69,7 @@ public class EntityLivingUtil {
             strength = 1.0F;
         }
 
-        SwingRecord record = SWING_RECORDS.get(player.getUniqueID());
-        if (record == null) {
-            record = new SwingRecord();
-            SWING_RECORDS.put(player.getUniqueID(), record);
-        }
-        record.strength = strength;
-        record.gameTime = player.world.getTotalWorldTime();
+        SWING_RECORDS.put(player.getUniqueID(), new SwingRecord(strength, player.world.getTotalWorldTime()));
     }
 
     /**

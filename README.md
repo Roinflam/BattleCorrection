@@ -125,6 +125,8 @@ With Baubles installed, an operator can mark one single item so it fits chosen b
 - Right-click equips a marked item into a bauble slot.
 - The tooltip lists the attributes per slot, for example "When worn as a ring:".
 - For baubles without a mark, `baubleNbtAttributes` decides which vanilla-format attributes apply while worn: `ALL` (default), `MOD_ONLY` or `OFF`.
+- Modifiers added by BattleCorrection count once per attribute and modifier ID across accessory slots. Renaming a copy does not give it a new ID.
+- `baubleAttributeCaps` limits individual positive flat bonuses. For example, `generic.attackDamage=10` caps each such attack bonus at 10. The list is empty by default. Percentage bonuses and the original item data are unchanged.
 
 ### Management staffs and test swords
 
@@ -340,6 +342,8 @@ The 1.20.1 version bundles [Cloth Config API](https://github.com/shedaniel/cloth
 - 右键直接戴进饰品栏。
 - 提示框按饰品栏分段列出属性，例如「佩戴指环时：」。
 - 没有标记的饰品上原版格式的属性戴着时哪些生效，由 `baubleNbtAttributes` 决定：`ALL`（默认）、`MOD_ONLY` 或 `OFF`。
+- 战斗修正追加的属性按属性名和修饰符 ID 去重。复制品改名后仍使用相同的 ID，佩戴多件时只生效一份。
+- `baubleAttributeCaps` 可限制每条固定加成。例如，`generic.attackDamage=10` 表示每条固定攻击力加成最多为 10。默认列表为空，不限制加成。负值、百分比加成和物品数据保持不变。
 
 ### 管理权杖和测试用剑
 

@@ -98,21 +98,13 @@ public final class BaubleMark {
      */
     private static final String[] SLOT_TYPE_BY_INDEX = {"amulet", "ring", "ring", "belt", "head", "body", "charm"};
 
-    /**
-     * 每一格的 UUID（缓存起来，避免每次都算一遍哈希）
-     */
-    private static final UUID[] SLOT_UUIDS = new UUID[SLOT_TYPE_BY_INDEX.length];
+    // 同一件物品换格子不换 ID，仍须与盔甲、手持装备的原 ID 分开。
+    private static final UUID SLOT_SALT = new UUID(0x6c3b1f4e9a2d4c57L, 0x8e1f0b7a3d5c9e21L);
 
     /**
      * 原版装备槽列表（缓存起来，避免每次调用 values() 都新建数组）
      */
     private static final EntityEquipmentSlot[] EQUIPMENT_SLOTS = EntityEquipmentSlot.values();
-
-    static {
-        for (int i = 0; i < SLOT_UUIDS.length; i++) {
-            SLOT_UUIDS[i] = computeSlotUuid(i);
-        }
-    }
 
     /**
      * 一条附加属性
@@ -237,21 +229,8 @@ public final class BaubleMark {
         return index >= 0 && index < SLOT_TYPE_BY_INDEX.length ? SLOT_TYPE_BY_INDEX[index] : null;
     }
 
-    /**
-     * 饰品栏第 index 格的 UUID
-     * <p>
-     * 由格子序号算出来，永远不变：放进去时加的属性和摘下来时撤的属性 UUID 对得上。
-     *
-     * @param index 格子序号
-     * @return UUID
-     */
     @Nonnull
     public static UUID slotUuid(int index) {
-        return index >= 0 && index < SLOT_UUIDS.length ? SLOT_UUIDS[index] : computeSlotUuid(index);
-    }
-
-    @Nonnull
-    private static UUID computeSlotUuid(int index) {
         return UUID.nameUUIDFromBytes((Reference.MOD_ID + ":bauble_slot/" + index).getBytes(StandardCharsets.UTF_8));
     }
 
@@ -800,28 +779,20 @@ public final class BaubleMark {
         return new AttributeModifier(uuid, name.isEmpty() ? MODIFIER_NAME : name, amount, operation);
     }
 
-    /**
-     * 把修饰符改成"属于这个格子"的版本
-     * <p>
-     * 把格子的 UUID 混进修饰符 UUID：同一格子每次算出来都一样（摘下时才能精确移除），
-     * 不同格子互不相同（两件一样的饰品戴在两个指环格里会分别生效，不会互相覆盖）。
-     * 对物品自身属性尤其重要：所有胸甲共用同一个护甲修饰符 UUID，不混的话，饰品栏里的胸甲会顶掉
-     * 身上真正穿着的胸甲的护甲，摘下饰品时还会把它一起删掉。
-     * <p>
-     * 生成的修饰符不存盘（setSaved(false)）：重进游戏时由 {@link BaubleWornModifiers} 按饰品栏重新加上。
-     *
-     * @param slotUuid 当前格子的 UUID
-     * @param original 原修饰符
-     * @return 新修饰符（数值、运算方式、名字不变）
-     */
+    // 保留原入口供旧版联动调用，格子不再参与修饰符 ID 的计算。
     @Nonnull
     public static AttributeModifier forSlot(@Nonnull UUID slotUuid, @Nonnull AttributeModifier original) {
-        return new AttributeModifier(
-                mixUuid(slotUuid, original.getID()),
-                original.getName(),
-                original.getAmount(),
-                original.getOperation()
-        ).setSaved(false);
+        return forSlot(original, null);
+    }
+
+    @Nonnull
+    static AttributeModifier forSlot(@Nonnull AttributeModifier original, @Nullable Double cap) {
+        double amount = original.getAmount();
+        if (original.getOperation() == 0 && cap != null && amount > cap) {
+            amount = cap;
+        }
+        return new AttributeModifier(mixUuid(SLOT_SALT, original.getID()), original.getName(), amount,
+                original.getOperation()).setSaved(false);
     }
 
     /**

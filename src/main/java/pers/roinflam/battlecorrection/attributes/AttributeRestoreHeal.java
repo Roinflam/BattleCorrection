@@ -25,10 +25,8 @@ public class AttributeRestoreHeal {
 
     public static final IAttribute RESTORE_HEAL = ModAttributes.RESTORE_HEAL;
 
-    /**
-     * 正在结算一次不吃治疗加成的吸血回血（只在服务端线程读写）
-     */
-    private static boolean healingWithoutBonus = false;
+    // 同一线程里可能嵌套回血，不影响其他世界的治疗。
+    private static final ThreadLocal<Boolean> HEALING_WITHOUT_BONUS = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
     /**
      * 吸血类属性的回血入口
@@ -44,11 +42,12 @@ public class AttributeRestoreHeal {
             entity.heal(amount);
             return;
         }
-        healingWithoutBonus = true;
+        boolean outer = HEALING_WITHOUT_BONUS.get();
+        HEALING_WITHOUT_BONUS.set(Boolean.TRUE);
         try {
             entity.heal(amount);
         } finally {
-            healingWithoutBonus = false;
+            HEALING_WITHOUT_BONUS.set(outer);
         }
     }
 
@@ -58,7 +57,7 @@ public class AttributeRestoreHeal {
      */
     @SubscribeEvent
     public static void onLivingHeal(@Nonnull LivingHealEvent evt) {
-        if (evt.getEntity().world.isRemote || healingWithoutBonus) {
+        if (evt.getEntity().world.isRemote || HEALING_WITHOUT_BONUS.get()) {
             return;
         }
         EntityLivingBase entityLivingBase = evt.getEntityLiving();

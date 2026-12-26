@@ -68,6 +68,18 @@ public final class ConfigBaubles {
     @Config.LangKey("config." + Reference.MOD_ID + ".baubles.baubleNbtAttributes")
     public static BaubleNbtAttributes baubleNbtAttributes = BaubleNbtAttributes.ALL;
 
+    @Config.Comment({
+            "[EN] Cap each positive flat bonus from bauble slots. Format: attribute name=limit.",
+            "     Example: generic.attackDamage=10. An empty list leaves all bonuses uncapped.",
+            "     Percentage bonuses and item data are unchanged.",
+            "",
+            "[中文] 限制饰品栏中每条固定加成，格式为「属性名=上限」。",
+            "     例如 generic.attackDamage=10 表示每条固定攻击力加成最多为 10。列表为空时不限制。",
+            "     负值、百分比加成和物品数据保持不变。"
+    })
+    @Config.LangKey("config." + Reference.MOD_ID + ".baubles.baubleAttributeCaps")
+    public static String[] baubleAttributeCaps = new String[0];
+
     private ConfigBaubles() {
     }
 }
