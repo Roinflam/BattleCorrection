@@ -191,6 +191,8 @@ With Curios installed (Trinkets on Fabric, see Fabric version below), an operato
 - Right-click equips a marked item into a free slot; shift-click works in the Curios screen too.
 - The tooltip lists the attributes in one section per slot, in the same style as Curios accessories.
 - For curios without a mark, `curioNbtAttributes` decides which vanilla-format attributes apply while worn: `ALL` (default), `MOD_ONLY` or `OFF`.
+- Modifiers added by BattleCorrection count once per attribute and modifier ID across accessory slots. Renaming a copy does not give it a new ID.
+- `curioAttributeCaps` limits individual positive flat bonuses. For example, `minecraft:generic.attack_damage=10` caps each such attack bonus at 10. The list is empty by default. Percentage bonuses and the original item data are unchanged.
 
 ![Item editor, Curios page](https://cdn.modrinth.com/data/cached_images/1b131b3114fe7bf0fa1994bd70cb27f43b520c6e.png)
 
@@ -237,7 +239,7 @@ All commands need permission level 2; `edit` also needs creative mode, and the `
 | `config/battlecorrection-battle.toml` | PVP, combat mechanics, player damage multipliers, environmental damage, mob health, hunger, third-party magic recognition |
 | `config/battlecorrection-attribute.toml` | Global values of the 15 attributes, lifesteal option, accessory marks, item editor |
 
-Most options are also in the in-game screen (Mods → BattleCorrection → Config; on Fabric, open it from Mod Menu). `curioNbtAttributes`, `itemEditorEnabled` and `itemEditorMaxNbtKb` (default 1024 KB, range 16 to 8192) are only in the file. Both files are common configs that every side reads from its own folder; Bow Draw Speed and Item Use Speed are read on the client as well, so keep those two values the same in the client and server files.
+Most options are also in the in-game screen (Mods → BattleCorrection → Config; on Fabric, open it from Mod Menu). `curioNbtAttributes`, `curioAttributeCaps`, `itemEditorEnabled` and `itemEditorMaxNbtKb` (default 1024 KB, range 16 to 8192) are only in the file. Both files are common configs that every side reads from its own folder; Bow Draw Speed and Item Use Speed are read on the client as well, so keep those two values the same in the client and server files.
 
 Most changes apply as soon as they are saved. `attackCooldown` and `extraMaxHealth` apply when an entity joins the world again, and `curioNbtAttributes` when the item is put on again.
 
@@ -458,6 +460,8 @@ The NeoForge and Fabric jars bundle [Cloth Config API](https://github.com/shedan
 - 右键直接戴进空的饰品栏，在 Curios 界面里按住 Shift 点击也行。
 - 提示框按饰品栏分段列出属性，样式和 Curios 饰品一致。
 - 没有标记的饰品上原版格式的属性戴着时哪些生效，由 `curioNbtAttributes` 决定：`ALL`（默认）、`MOD_ONLY` 或 `OFF`。
+- 战斗修正追加的属性按属性名和修饰符 ID 去重。复制品改名后仍使用相同的 ID，佩戴多件时只生效一份。
+- `curioAttributeCaps` 可限制每条固定加成。例如，`minecraft:generic.attack_damage=10` 表示每条固定攻击力加成最多为 10。默认列表为空，不限制加成。负值、百分比加成和物品数据保持不变。
 
 ### 管理权杖和测试用剑
 
@@ -500,7 +504,7 @@ The NeoForge and Fabric jars bundle [Cloth Config API](https://github.com/shedan
 | `config/battlecorrection-battle.toml` | PVP、战斗机制、玩家伤害倍率、环境伤害、生物生命值、饥饿、第三方魔法识别 |
 | `config/battlecorrection-attribute.toml` | 15 种属性的全局数值、吸血选项、饰品栏标记、物品编辑器 |
 
-大部分选项也能在游戏内改（模组 → BattleCorrection → 配置；Fabric 版从 Mod Menu 打开）。`curioNbtAttributes`、`itemEditorEnabled`、`itemEditorMaxNbtKb`（默认 1024 KB，范围 16 到 8192）只在文件里。两个文件都是通用配置，每一端读自己文件夹里的那份；拉弓速度倍率和物品使用速度倍率客户端也会读取，客户端和服务端的文件里这两项要设成一样。
+大部分选项也能在游戏内改（模组 → BattleCorrection → 配置；Fabric 版从 Mod Menu 打开）。`curioNbtAttributes`、`curioAttributeCaps`、`itemEditorEnabled`、`itemEditorMaxNbtKb`（默认 1024 KB，范围 16 到 8192）只在文件里。两个文件都是通用配置，每一端读自己文件夹里的那份；拉弓速度倍率和物品使用速度倍率客户端也会读取，客户端和服务端的文件里这两项要设成一样。
 
 大部分修改保存后立即生效。`attackCooldown` 和 `extraMaxHealth` 要等实体重新进入世界，`curioNbtAttributes` 要重新戴上物品。
 

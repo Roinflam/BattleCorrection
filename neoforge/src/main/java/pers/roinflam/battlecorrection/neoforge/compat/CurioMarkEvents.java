@@ -9,6 +9,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.event.ItemAttributeModifierEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -20,6 +21,8 @@ import pers.roinflam.battlecorrection.utils.LogUtil;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
 import top.theillusivec4.curios.api.event.CurioAttributeModifierEvent;
+import top.theillusivec4.curios.api.event.CurioChangeEvent;
+import top.theillusivec4.curios.api.event.SlotModifiersUpdatedEvent;
 import top.theillusivec4.curios.api.event.CurioCanEquipEvent;
 import top.theillusivec4.curios.api.event.CurioCanUnequipEvent;
 import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
@@ -31,6 +34,7 @@ import javax.annotation.Nullable;
 import java.util.Map;
 import pers.roinflam.battlecorrection.compat.CurioMark;
 import pers.roinflam.battlecorrection.compat.slots.SlotAttributes;
+import pers.roinflam.battlecorrection.compat.slots.SlotReapply;
 
 /**
  * 饰品栏标记的 Curios 事件处理
@@ -211,10 +215,11 @@ public final class CurioMarkEvents {
             ICurioStacksHandler stacksHandler = entry.getValue();
             IDynamicStackHandler stacks = stacksHandler.getStacks();
             NonNullList<Boolean> renders = stacksHandler.getRenders();
+            var active = stacksHandler.getActiveStates();
 
             for (int i = 0; i < stacks.getSlots(); i++) {
                 // isItemValid 会触发 CurioCanEquipEvent，由 onCurioEquip 按标记放行
-                if (!stacks.isItemValid(i, held)) {
+                if (!isActive(active, i) || !stacks.isItemValid(i, held)) {
                     continue;
                 }
 
@@ -314,6 +319,45 @@ public final class CurioMarkEvents {
     public static void onPlayerRespawn(@Nonnull PlayerEvent.PlayerRespawnEvent evt) {
         if (evt.getEntity() instanceof ServerPlayer player) {
             CurioSlotManager.applySaved(player);
+        }
+    }
+
+    // 缩格直接撤属性，不一定会发 CurioChangeEvent。
+    @SubscribeEvent
+    public static void onSlotCountChanged(SlotModifiersUpdatedEvent event) {
+        SlotReapply.changed(event.getEntity());
+    }
+
+    @SubscribeEvent
+    public static void onCurioChange(CurioChangeEvent event) {
+        SlotReapply.removed(event.getEntity(), event.getFrom());
+    }
+
+    @SubscribeEvent
+    public static void onServerTick(ServerTickEvent.Post event) {
+        SlotReapply.flush(entity -> CuriosApi.getCuriosInventory(entity).ifPresent(inv -> restore(entity, inv)));
+    }
+
+    private static boolean isActive(NonNullList<Boolean> states, int index) {
+        return index >= states.size() || states.get(index);
+    }
+
+    private static void restore(LivingEntity entity, ICuriosItemHandler inv) {
+        for (var entry : inv.getCurios().entrySet()) {
+            ICurioStacksHandler handler = entry.getValue();
+            IDynamicStackHandler stacks = handler.getStacks();
+            var active = handler.getActiveStates();
+            var renders = handler.getRenders();
+            for (int i = 0; i < stacks.getSlots(); i++) {
+                ItemStack stack = stacks.getStackInSlot(i);
+                if (stack.isEmpty() || !isActive(active, i)) {
+                    continue;
+                }
+                boolean visible = i >= renders.size() || renders.get(i);
+                SlotContext context = new SlotContext(entry.getKey(), entity, i, false, visible);
+                CuriosApi.getAttributeModifiers(context, CuriosApi.getSlotId(context), stack).forEach(
+                        (attribute, modifier) -> SlotReapply.restore(entity, attribute, modifier));
+            }
         }
     }
 }

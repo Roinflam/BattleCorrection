@@ -2,6 +2,7 @@ package pers.roinflam.battlecorrection.config;
 
 import net.neoforged.neoforge.common.ModConfigSpec;
 
+import java.util.List;
 
 /**
  * 属性配置类
@@ -60,6 +61,7 @@ public class ConfigAttribute {
     }
 
     public static final ModConfigSpec.EnumValue<CurioNbtAttributes> CURIO_NBT_ATTRIBUTES;
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> CURIO_ATTRIBUTE_CAPS;
 
     // 开发测试：给玩家 Curios 自带的 10 种默认饰品栏
     public static final ModConfigSpec.BooleanValue DEV_CURIO_SLOTS;
@@ -306,6 +308,18 @@ public class ConfigAttribute {
                         "     标记过的物品始终全部生效。改完要重新戴上或重进才生效"
                 )
                 .defineEnum("curioNbtAttributes", CurioNbtAttributes.ALL);
+
+        CURIO_ATTRIBUTE_CAPS = builder
+                .comment(
+                        "[EN] Cap each positive flat bonus from accessory slots. Format: attribute_id=limit.",
+                        "     Example: minecraft:generic.attack_damage=10. An empty list leaves all bonuses uncapped.",
+                        "     Percentage bonuses and item data are unchanged. Re-equip the item or log in again.",
+                        "",
+                        "[中文] 限制饰品栏中每条固定加成，格式为「属性 ID=上限」。",
+                        "     例如 minecraft:generic.attack_damage=10 表示每条固定攻击力加成最多为 10。列表为空时不限制。",
+                        "     负值、百分比加成和物品数据保持不变。重新佩戴或重新登录后生效。"
+                )
+                .defineListAllowEmpty("curioAttributeCaps", List.of(), () -> "", o -> o instanceof String);
 
         DEV_CURIO_SLOTS = builder
                 .comment(

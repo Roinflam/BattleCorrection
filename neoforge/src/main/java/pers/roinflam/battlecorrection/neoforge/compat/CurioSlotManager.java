@@ -22,6 +22,7 @@ import java.util.Optional;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import pers.roinflam.battlecorrection.compat.CurioMark;
+import pers.roinflam.battlecorrection.compat.slots.SlotReapply;
 import pers.roinflam.battlecorrection.compat.slots.SlotBackend;
 
 /**
@@ -136,6 +137,7 @@ public final class CurioSlotManager {
             } else if (target < current) {
                 // 缩减到 0 而不是把类型整个摘掉：Curios 自己会把多出来的物品退回背包、撤掉属性
                 handler.shrinkSlotType(slotId, current - target);
+                SlotReapply.changed(player);
             }
             return;
         }

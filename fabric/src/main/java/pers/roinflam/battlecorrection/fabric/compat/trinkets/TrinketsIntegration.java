@@ -1,10 +1,17 @@
 package pers.roinflam.battlecorrection.fabric.compat.trinkets;
 
+import dev.emi.trinkets.api.SlotReference;
+import dev.emi.trinkets.api.TrinketInventory;
 import dev.emi.trinkets.api.TrinketsApi;
+import dev.emi.trinkets.TrinketModifiers;
+import dev.emi.trinkets.api.event.TrinketUnequipCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.fabricmc.fabric.api.util.TriState;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
+import pers.roinflam.battlecorrection.compat.slots.SlotReapply;
 import pers.roinflam.battlecorrection.compat.slots.SlotBackends;
 import pers.roinflam.battlecorrection.utils.LogUtil;
 import pers.roinflam.battlecorrection.utils.Reference;
@@ -28,6 +35,28 @@ public final class TrinketsIntegration {
         SlotBackends.install(new TrinketsBackend());
         UseItemCallback.EVENT.register(TrinketsEquip::onUseItem);
         ServerTickEvents.END_SERVER_TICK.register(TrinketsSlotCounts::tick);
+        TrinketUnequipCallback.EVENT.register((stack, ref, entity) -> SlotReapply.removed(entity, stack));
+        ServerTickEvents.END_SERVER_TICK.register(server -> SlotReapply.flush(TrinketsIntegration::restore));
         LogUtil.info("检测到 Trinkets，已启用饰品栏联动");
+    }
+
+    private static void restore(LivingEntity entity) {
+        var groups = TrinketsAccess.inventories(entity);
+        if (groups == null) {
+            return;
+        }
+        for (var group : groups.values()) {
+            for (TrinketInventory inventory : group.values()) {
+                for (int i = 0; i < inventory.getContainerSize(); i++) {
+                    ItemStack stack = inventory.getItem(i);
+                    if (stack.isEmpty()) {
+                        continue;
+                    }
+                    SlotReference ref = new SlotReference(inventory, i);
+                    TrinketModifiers.get(stack, ref, entity).forEach(
+                            (attribute, modifier) -> SlotReapply.restore(entity, attribute, modifier));
+                }
+            }
+        }
     }
 }
