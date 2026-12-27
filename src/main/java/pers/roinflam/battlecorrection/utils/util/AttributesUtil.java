@@ -6,6 +6,7 @@ import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.ai.attributes.AttributeModifier;
 import net.minecraft.entity.ai.attributes.IAttribute;
+import net.minecraft.entity.ai.attributes.IAttributeInstance;
 import net.minecraft.inventory.EntityEquipmentSlot;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -13,10 +14,14 @@ import net.minecraft.nbt.NBTTagList;
 import pers.roinflam.battlecorrection.compat.BaubleMark;
 import pers.roinflam.battlecorrection.compat.BaublesIntegration;
 import pers.roinflam.battlecorrection.utils.LogUtil;
+import pers.roinflam.battlecorrection.utils.ReflectionCache;
 
 import javax.annotation.Nonnull;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 /**
  * 属性工具类
@@ -34,27 +39,20 @@ public class AttributesUtil {
 
     /**
      * 获取实体的属性值（包含装备加成和额外值，含饰品栏）
-     * 总是手动从装备和饰品栏收集属性
+     * 装备和饰品按物品现算，其他模组直接加在实体身上的修饰从属性实例补上
      */
     public static float getAttributeValue(@Nonnull EntityLivingBase entityLivingBase,
                                           @Nonnull IAttribute attribute,
                                           double value) {
-        // 总是手动计算，不依赖属性实例的修改器
-        // 因为Minecraft不会自动把物品上的自定义属性应用到实体属性实例
+        IAttributeInstance instance = entityLivingBase.getEntityAttribute(attribute);
+        double base = (instance != null ? instance.getBaseValue() : attribute.getDefaultValue()) + value;
 
-        double base;
-
-        // 尝试从属性实例获取基础值（如果有的话）
-        if (entityLivingBase.getEntityAttribute(attribute) != null) {
-            // 只获取基础值，不获取修改器
-            base = entityLivingBase.getEntityAttribute(attribute).getBaseValue() + value;
-        } else {
-            // 使用属性的默认值
-            base = attribute.getDefaultValue() + value;
+        // 属性实例每 tick 才同步一次装备，换武器的当下还是旧的，所以装备以物品为准
+        Set<UUID> equipmentIds = new HashSet<>();
+        List<Double>[] modifiers = collectModifiersFromEquipment(entityLivingBase, attribute, equipmentIds);
+        if (instance != null) {
+            collectFromInstance(entityLivingBase, instance, attribute, equipmentIds, modifiers);
         }
-
-        // 总是手动从装备和饰品栏收集属性修改器
-        List<Double>[] modifiers = collectModifiersFromEquipment(entityLivingBase, attribute);
 
         float finalValue = (float) calculateFinalValue(base, modifiers[0], modifiers[1], modifiers[2]);
 
@@ -74,7 +72,8 @@ public class AttributesUtil {
      */
     @Nonnull
     private static List<Double>[] collectModifiersFromEquipment(@Nonnull EntityLivingBase entity,
-                                                                @Nonnull IAttribute attribute) {
+                                                                @Nonnull IAttribute attribute,
+                                                                @Nonnull Set<UUID> ids) {
         @SuppressWarnings("unchecked")
         List<Double>[] result = new List[3];
         result[0] = new ArrayList<>(); // 加法修改器（operation 0）
@@ -82,8 +81,8 @@ public class AttributesUtil {
         result[2] = new ArrayList<>(); // 乘法修改器2（operation 2）
 
         // 主手和副手
-        collectFromSlot(entity.getHeldItemMainhand(), EntityEquipmentSlot.MAINHAND, attribute, result);
-        collectFromSlot(entity.getHeldItemOffhand(), EntityEquipmentSlot.OFFHAND, attribute, result);
+        collectFromSlot(entity.getHeldItemMainhand(), EntityEquipmentSlot.MAINHAND, attribute, result, ids);
+        collectFromSlot(entity.getHeldItemOffhand(), EntityEquipmentSlot.OFFHAND, attribute, result, ids);
 
         // 盔甲槽
         EntityEquipmentSlot[] armorSlots = {
@@ -96,7 +95,7 @@ public class AttributesUtil {
         int index = 0;
         for (@Nonnull ItemStack armorPiece : entity.getArmorInventoryList()) {
             if (index < armorSlots.length) {
-                collectFromSlot(armorPiece, armorSlots[index], attribute, result);
+                collectFromSlot(armorPiece, armorSlots[index], attribute, result, ids);
                 index++;
             }
         }
@@ -116,11 +115,18 @@ public class AttributesUtil {
     private static void collectFromSlot(@Nonnull ItemStack itemStack,
                                         @Nonnull EntityEquipmentSlot slot,
                                         @Nonnull IAttribute attribute,
-                                        @Nonnull List<Double>[] result) {
-        // 标记成"只当饰品用"的物品拿在手上、穿在身上都不生效，只在饰品栏里算
-        if (!itemStack.isEmpty() && !BaubleMark.isBaubleOnly(itemStack)) {
+                                        @Nonnull List<Double>[] result,
+                                        @Nonnull Set<UUID> ids) {
+        if (!itemStack.isEmpty()) {
+            // 标记成"只当饰品用"的物品拿在手上、穿在身上都不生效，只在饰品栏里算；
+            // UUID 照记，原版加到实例上还没撤掉的那份也不能算
+            boolean baubleOnly = BaubleMark.isBaubleOnly(itemStack);
             Multimap<String, AttributeModifier> modifiers = itemStack.getAttributeModifiers(slot);
             for (@Nonnull AttributeModifier modifier : modifiers.get(attribute.getName())) {
+                ids.add(modifier.getID());
+                if (baubleOnly) {
+                    continue;
+                }
                 int operation = modifier.getOperation();
                 if (operation >= 0 && operation <= 2) {
                     result[operation].add(modifier.getAmount());
@@ -128,6 +134,53 @@ public class AttributesUtil {
                         LogUtil.debug(String.format("  从装备槽 %s 获取属性: %s = %.2f (运算:%d)",
                                 slot.getName(), attribute.getName(), modifier.getAmount(), operation));
                     }
+                }
+            }
+        }
+    }
+
+    /**
+     * 补上属性实例里不是来自装备和饰品的修饰
+     */
+    private static void collectFromInstance(@Nonnull EntityLivingBase entity,
+                                            @Nonnull IAttributeInstance instance,
+                                            @Nonnull IAttribute attribute,
+                                            @Nonnull Set<UUID> equipmentIds,
+                                            @Nonnull List<Double>[] result) {
+        boolean oldEquipmentAdded = false;
+        for (int operation = 0; operation <= 2; operation++) {
+            for (AttributeModifier modifier : instance.getModifiersByOperation(operation)) {
+                UUID id = modifier.getID();
+                if (equipmentIds.contains(id) || BaublesIntegration.isBaubleModifier(entity, attribute.getName(), id)) {
+                    continue;
+                }
+                if (!oldEquipmentAdded) {
+                    oldEquipmentAdded = true;
+                    addOldEquipmentIds(entity, attribute, equipmentIds);
+                    if (equipmentIds.contains(id)) {
+                        continue;
+                    }
+                }
+                result[operation].add(modifier.getAmount());
+                if (LogUtil.isDetailed()) {
+                    LogUtil.debug(String.format("  从实体属性获取: %s = %.2f (运算:%d, 来源:%s)",
+                            attribute.getName(), modifier.getAmount(), operation, modifier.getName()));
+                }
+            }
+        }
+    }
+
+    /**
+     * 刚换下来、原版下一 tick 才会从实例上撤掉的装备修饰，不排除的话切武器瞬间能吃到两把的加成
+     */
+    private static void addOldEquipmentIds(@Nonnull EntityLivingBase entity,
+                                           @Nonnull IAttribute attribute,
+                                           @Nonnull Set<UUID> ids) {
+        for (EntityEquipmentSlot slot : EntityEquipmentSlot.values()) {
+            ItemStack applied = ReflectionCache.getAppliedEquipment(entity, slot);
+            if (!applied.isEmpty()) {
+                for (AttributeModifier modifier : applied.getAttributeModifiers(slot).get(attribute.getName())) {
+                    ids.add(modifier.getID());
                 }
             }
         }

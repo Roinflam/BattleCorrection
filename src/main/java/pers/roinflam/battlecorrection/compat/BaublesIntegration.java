@@ -15,6 +15,7 @@ import pers.roinflam.battlecorrection.utils.LogUtil;
 import javax.annotation.Nonnull;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Baubles模组集成类
@@ -136,6 +137,20 @@ public class BaublesIntegration {
             }
         }
         return result;
+    }
+
+    /**
+     * 属性实例上的这条修饰是不是饰品同步过去的（刚摘下、还没撤掉的也算）
+     *
+     * @param entity        实体
+     * @param attributeName 属性名
+     * @param id            修饰符 UUID
+     * @return true = 来自饰品栏
+     */
+    public static boolean isBaubleModifier(@Nonnull EntityLivingBase entity, @Nonnull String attributeName,
+                                           @Nonnull UUID id) {
+        return baublesLoaded && entity instanceof EntityPlayer
+                && BaubleWornModifiers.owns((EntityPlayer) entity, attributeName, id);
     }
 
     /**

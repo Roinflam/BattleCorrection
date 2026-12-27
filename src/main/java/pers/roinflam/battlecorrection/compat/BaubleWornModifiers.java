@@ -19,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 // 属性表和本模组的数值计算要复用同一份去重结果。
 public final class BaubleWornModifiers {
@@ -140,6 +141,15 @@ public final class BaubleWornModifiers {
             }
         }
         state.dirty = false;
+    }
+
+    static boolean owns(@Nonnull EntityPlayer player, @Nonnull String attributeName, @Nonnull UUID id) {
+        WornState state = (player.world.isRemote ? CLIENT : SERVER).get(player);
+        if (state == null) {
+            return false;
+        }
+        String key = attributeName + '|' + id;
+        return state.active.containsKey(key) || state.applied.containsKey(key);
     }
 
     private static boolean sameValue(AttributeModifier a, AttributeModifier b) {
